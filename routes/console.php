@@ -6,6 +6,7 @@ use App\Os\Ai\Actions;
 use App\Os\Ai\Agents;
 use App\Os\Ai\AiUnavailable;
 use App\Os\Ai\StateReader;
+use App\Os\Demo;
 use App\Os\People;
 use App\Os\StateStore;
 use Illuminate\Support\Facades\Artisan;
@@ -71,6 +72,46 @@ Artisan::command('os:agents {--max=6 : Hoeveel signalen deze ronde maximaal}', f
     }
     $this->info(count($done).' uitvoering(en).');
 })->purpose('Laat de agents van Renovion Groep een ronde werken op de echte gegevens');
+
+Artisan::command('os:demo {--wachtwoord : Geef het demo-account een nieuw wachtwoord en toon het} {--als-bestaat : Alleen verversen als de demo er al is} {--bewaar : Bewaar de demo van nu als nieuwe beginstand (database/os/demo.json), alleen lokaal} {--weg : Haal de demo helemaal weg}', function (Demo $demo) {
+    if ($this->option('bewaar')) {
+        if (! app()->isLocal()) {
+            $this->error('Bewaren kan alleen lokaal: de beginstand hoort in de code (database/os/demo.json) en gaat met een uitrol mee.');
+
+            return 1;
+        }
+        $this->info($demo->snapshot().' regels bewaard als beginstand van de demo (database/os/demo.json). Nog niet opnieuw gevuld.');
+
+        return 0;
+    }
+    if ($this->option('weg')) {
+        $demo->remove();
+        $this->info('De demo-omgeving is weg (gegevens en demo-accounts). Het echte systeem is niet aangeraakt.');
+
+        return 0;
+    }
+    if ($this->option('als-bestaat') && ! $demo->exists()) {
+        return 0;
+    }
+
+    $new = ! $demo->exists();
+    $accounts = $demo->accounts();
+    $demo->fill();
+    $this->info('De demo-omgeving is gevuld met de datums van vandaag ('.count($accounts).' rollen). Het echte systeem is niet aangeraakt.');
+
+    if (! $demo->entry()) {
+        $this->warn('Het adres '.Demo::login().' is van een echt account; kies een ander adres met RENOVION_DEMO_LOGIN.');
+    } elseif ($new || $this->option('wachtwoord')) {
+        $this->line('Inloggen: '.Demo::login().'  wachtwoord: '.$demo->password());
+    } else {
+        $this->line('Inloggen: '.Demo::login().' (nieuw wachtwoord: php artisan os:demo --wachtwoord). Directie opent de demo ook vanuit het gebruikersmenu.');
+    }
+
+    return 0;
+})->purpose('Zet de demo-omgeving klaar of vul hem opnieuw: een gevuld systeem met een account per rol, los van het echte systeem');
+
+// De demo elke nacht opnieuw vullen, zodat hij schoon is en de datums bij vandaag passen (alleen als hij bestaat).
+Schedule::command('os:demo --als-bestaat')->dailyAt('04:30')->withoutOverlapping();
 
 // Elk half uur een ronde agents, overdag op werkdagen (de scheduler moet draaien: cron of schedule:work).
 Schedule::command('os:agents')->everyThirtyMinutes()->weekdays()->between('7:00', '19:00')->withoutOverlapping();

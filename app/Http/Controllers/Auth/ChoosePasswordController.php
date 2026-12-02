@@ -28,6 +28,8 @@ class ChoosePasswordController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
+        // Een demo-account wordt gedeeld: niemand zet er zelf een wachtwoord op.
+        abort_if((bool) $user->demo, 403);
 
         $request->validate([
             'password' => ['required', 'string', 'confirmed', Password::min(10)->letters()->numbers()],

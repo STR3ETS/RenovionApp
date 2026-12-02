@@ -15,6 +15,14 @@ const ITEMS = LAYOUT.items;
 const MAPS = new Set(LAYOUT.maps);
 const PERUSER = new Set(LAYOUT.perUser);
 const POLL_MS = 8000;
+/* Meekijken met een klant: elke aanroep zegt met wie, de server geeft dan wat die klant krijgt en slaat niets op. */
+const MEEKIJKEN = BOOT.meekijken || null;
+const MK_HEAD = MEEKIJKEN ? { 'X-Meekijken': MEEKIJKEN.person } : {};
+/* Elke aanroep zegt met welk account dit tabblad is geopend. Is de sessie intussen van een ander account (de demo geopend of verlaten,
+   in de demo van rol gewisseld, in een ander tabblad anders ingelogd), dan weigert de server en laadt het tabblad opnieuw: zo komt er
+   nooit iets van het ene account of de ene omgeving in de andere terecht. */
+const SES_HEAD = BOOT.sessie ? { 'X-Os-Sessie': String(BOOT.sessie) } : {};
+let SWITCHED = false;
 
 let SERVER = new Map(); // pad -> JSON zoals de server hem heeft (canoniek, door JSON.stringify)
 let REV = 0;
@@ -37,6 +45,10 @@ export const hooks = {
     accounts: () => {},
     /** Sessie verlopen. */
     expired: () => location.reload(),
+    /** De sessie is van een ander account dan dit tabblad: opnieuw laden als dat account. */
+    switched: () => location.reload(),
+    /** Meekijken: de server sloeg een wijziging niet op en het scherm staat weer zoals het was. */
+    readonly: () => {},
 };
 
 /* ---------- Opknippen en weer in elkaar zetten ---------- */
@@ -282,11 +294,16 @@ async function externalize(S) {
 
 /* ---------- Server ---------- */
 export async function api(url, { method = 'GET', body, form } = {}) {
-    const headers = { Accept: 'application/json', 'X-CSRF-TOKEN': BOOT.csrf, 'X-Requested-With': 'XMLHttpRequest' };
+    const headers = { Accept: 'application/json', 'X-CSRF-TOKEN': BOOT.csrf, 'X-Requested-With': 'XMLHttpRequest', ...MK_HEAD, ...SES_HEAD };
     if (body) headers['Content-Type'] = 'application/json';
     const res = await fetch(url, { method, headers, body: form || (body ? JSON.stringify(body) : undefined), credentials: 'same-origin', cache: 'no-store' });
     if (res.status === 401 || res.status === 419) {
         hooks.expired();
+        throw new Error('sessie');
+    }
+    if (res.status === 412) {
+        // De sessie is van een ander account dan waarmee dit tabblad is geopend
+        if (!SWITCHED) { SWITCHED = true; hooks.switched(); }
         throw new Error('sessie');
     }
     if (res.status === 409 && url.includes('/os/')) {
@@ -352,7 +369,8 @@ function changesNow() {
 }
 
 export function hasUnsaved() {
-    return !!inflight || !!timer || changesNow().length > 0;
+    if (MEEKIJKEN || SWITCHED) return false; // meekijken slaat niets op; een tabblad van een ander account ook niet meer
+    return!!inflight || !!timer || changesNow().length > 0;
 }
 
 /** Na elke handeling: kort wachten zodat een reeks wijzigingen in één keer gaat. */
@@ -365,11 +383,11 @@ function flushNow() {
     clearTimeout(timer);
     timer = null;
     const changes = changesNow();
-    if (!changes.length) return;
+    if (!changes.length || MEEKIJKEN || SWITCHED) return; // meekijken slaat niets op
     try {
         fetch(BOOT.urls.sync, {
             method: 'POST', keepalive: true, credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': BOOT.csrf },
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': BOOT.csrf, ...SES_HEAD },
             body: JSON.stringify({ since: REV, changes }),
         });
     } catch (e) {}
@@ -397,6 +415,7 @@ export function flush() {
         if (res.accounts && res.accounts.length) hooks.accounts(res.accounts);
         inflight = null;
         absorb(res.rows, res.rev);
+        if (res.readonly) { drain(true); hooks.readonly(changes.map(c => c[0])); }
     })().catch(err => {
         if (err.message === 'sessie') return;
         failures++;
@@ -437,6 +456,11 @@ function status(text, bad) {
 }
 
 export const me = BOOT.user || {};
+/** Kijkt een medewerker mee met een klant? Dan { person, naam, door }, anders null. */
+export const meekijken = MEEKIJKEN;
+/** De demo-omgeving: voor een demo-account { rol, rollen, login, eigen, urls }, voor de directie op het echte systeem { open }, anders null. */
+export const demo = BOOT.demo || null;
+export const csrf = BOOT.csrf;
 export const today = BOOT.today;
 export const urls = BOOT.urls || {};
 export const debug = !!BOOT.debug;

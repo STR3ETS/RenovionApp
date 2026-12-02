@@ -338,7 +338,7 @@ class OsStateTest extends TestCase
             ['projects/PD-1', json_encode(['id' => 'PD-1', 'clientId' => 'c1', 'naam' => 'Badkamer', 'begroting' => ['notities' => ['prive' => 'marge 30%', 'vragen' => []], 'options' => [['d' => 'Vloerverwarming', 's' => 'optie']]], 'offerte' => ['status' => 'verzonden', 'basis' => 10000], 'activity' => [], 'planVoorstel' => ['status' => 'open', 'regels' => [['id' => 'pv1', 'titel' => 'Tegelwerk', 'emp' => 'peter', 'start' => '2026-12-07', 'end' => '2026-12-08']]]])],
             ['projects/PD-2', json_encode(['id' => 'PD-2', 'clientId' => 'c2', 'naam' => 'Winkel'])],
             ['projects/#order', '["PD-1","PD-2"]'],
-            ['invoices/F-1', json_encode(['nr' => 'F-1', 'pid' => 'PD-1', 'status' => 'verzonden'])],
+            ['invoices/F-1', json_encode(['nr' => 'F-1', 'pid' => 'PD-1', 'status' => 'verzonden', 'bedrag' => 900, 'versie' => 2, 'corr' => [['d' => '2026-12-02', 'door' => 'imad', 'reden' => 'Korting na klacht', 'was' => ['bedrag' => 1000, 'datum' => '2026-11-28']]]])],
             ['invoices/F-2', json_encode(['nr' => 'F-2', 'pid' => 'PD-2', 'status' => 'verzonden'])],
             ['tasks/t1', json_encode(['id' => 't1', 'titel' => 'Intern', 'pid' => 'PD-1'])],
             ['extraUsers/k1', json_encode(['id' => 'k1', 'naam' => 'Anna', 'sysrol' => 'Klant', 'mail' => 'anna@example.nl', 'status' => 'actief', 'scope' => 'PD-1'])],
@@ -355,6 +355,9 @@ class OsStateTest extends TestCase
         $this->assertFalse($rows->has('clients/c2'));
         $this->assertFalse($rows->has('invoices/F-2'));
         $this->assertTrue($rows->has('invoices/F-1'));
+        $this->assertStringNotContainsString('Korting na klacht', $rows['invoices/F-1'], 'de reden van een correctie is intern');
+        $this->assertStringNotContainsString('1000', $rows['invoices/F-1'], 'het oude bedrag gaat niet naar de klant');
+        $this->assertStringContainsString('2026-11-28', $rows['invoices/F-1'], 'wel de datum van de versie die vervangen is');
         $this->assertFalse($rows->has('tasks/t1'));
         $this->assertSame('["PD-1"]', $rows['projects/#order']);
         $this->assertStringNotContainsString('marge 30%', $rows['projects/PD-1']);
@@ -384,6 +387,63 @@ class OsStateTest extends TestCase
         $this->assertSame('marge 30%', $project['begroting']['notities']['prive'], 'interne notitie blijft staan');
         $this->assertSame('Tegelwerk', $project['planVoorstel']['regels'][0]['titel'], 'het planningsvoorstel blijft staan als de klant tekent');
         $this->assertSame('verzonden', $this->row('invoices/F-1')['status']);
+    }
+
+    public function test_meekijken_met_een_klant_geeft_wat_de_klant_ziet_en_slaat_niets_op(): void
+    {
+        $admin = $this->admin();
+        $this->sync($admin, [
+            ['clients/c1', json_encode(['id' => 'c1', 'naam' => 'Familie de Boer'])],
+            ['projects/PD-1', json_encode(['id' => 'PD-1', 'clientId' => 'c1', 'naam' => 'Badkamer', 'offerte' => ['status' => 'verzonden', 'basis' => 10000], 'activity' => []])],
+            ['projects/PD-2', json_encode(['id' => 'PD-2', 'clientId' => 'c2', 'naam' => 'Winkel'])],
+            ['projects/#order', '["PD-1","PD-2"]'],
+            ['tasks/t1', json_encode(['id' => 't1', 'titel' => 'Intern', 'pid' => 'PD-1'])],
+            ['extraUsers/k1', json_encode(['id' => 'k1', 'naam' => 'Anna', 'sysrol' => 'Klant', 'mail' => 'anna@example.nl', 'status' => 'actief', 'scope' => 'PD-1'])],
+        ]);
+        $klant = User::query()->where('email', 'anna@example.nl')->firstOrFail();
+        $this->assertTrue($klant->must_change_password, 'meekijken kan ook als de klant zelf nog niet heeft ingelogd');
+        $mk = ['X-Meekijken' => 'k1'];
+
+        // de pagina start als de klant, de aanroepen geven wat de klant krijgt
+        $this->actingAs($admin)->get('/servicehub?meekijken=k1')->assertOk()
+            ->assertSee('"rol":"Klant"', false)->assertSee('"meekijken":{"person":"k1","naam":"Anna","door":"Imad"}', false);
+        $rows = collect($this->actingAs($admin)->getJson('/os/staat', $mk)->assertOk()->json('rows'))->mapWithKeys(fn ($r) => [$r[0] => $r[1]]);
+        $this->assertTrue($rows->has('projects/PD-1'));
+        $this->assertFalse($rows->has('projects/PD-2'));
+        $this->assertFalse($rows->has('tasks/t1'));
+        $this->assertSame([], $this->actingAs($admin)->getJson('/os/wijzigingen?since=0', $mk)->assertOk()->collect('rows')->filter(fn ($r) => $r[0] === 'tasks/t1')->all());
+
+        // alleen kijken: ook wat de klant zelf wel zou mogen (een bericht, de offerte tekenen) wordt niet opgeslagen
+        $signed = json_decode($rows['projects/PD-1'], true);
+        $signed['offerte']['status'] = 'geaccepteerd';
+        $res = $this->actingAs($admin)->postJson('/os/opslaan', ['since' => 0, 'changes' => [
+            ['klantBerichten/kb1', json_encode(['id' => 'kb1', 'pid' => 'PD-1', 'van' => 'klant', 'txt' => 'Hallo'])],
+            ['projects/PD-1', json_encode($signed)],
+            ['~me/chat.read', '{"x":1}'],
+        ]], $mk)->assertOk()->json();
+        $this->assertTrue($res['readonly']);
+        $this->assertEqualsCanonicalizing(['klantBerichten/kb1', 'projects/PD-1', '~me/chat.read'], $res['rejected']);
+        $restore = collect($res['restore'])->mapWithKeys(fn ($r) => [$r[0] => $r[1]]);
+        $this->assertNull($restore['klantBerichten/kb1']);
+        $this->assertStringContainsString('"verzonden"', $restore['projects/PD-1']);
+        $this->assertNull($this->row('klantBerichten/kb1'));
+        $this->assertSame('verzonden', $this->row('projects/PD-1')['offerte']['status']);
+        $this->assertSame(0, OsRow::query()->where('collection', '~user')->count());
+        $this->actingAs($admin)->postJson('/os/bestanden', [], $mk)->assertForbidden();
+        $this->actingAs($admin)->postJson('/os/accounts/k1/wachtwoord', [], $mk)->assertForbidden();
+        $this->actingAs($admin)->postJson('/os/beurt', [], $mk)->assertOk()->assertJson(['leader' => false]);
+
+        // zonder de kop is het weer gewoon de medewerker, in dezelfde sessie
+        $this->assertTrue(collect($this->actingAs($admin)->getJson('/os/staat')->json('rows'))->contains(fn ($r) => $r[0] === 'tasks/t1'));
+        $this->sync($admin, [['tasks/t2', json_encode(['id' => 't2', 'titel' => 'Na het meekijken'])]])->assertOk();
+        $this->assertSame('Na het meekijken', $this->row('tasks/t2')['titel']);
+
+        // wie het niet mag of met wie het niet kan
+        $this->actingAs($klant->forceFill(['must_change_password' => false]))->getJson('/os/staat', $mk)->assertForbidden();
+        $this->actingAs($admin)->getJson('/os/staat', ['X-Meekijken' => 'bestaat-niet'])->assertForbidden();
+        $this->actingAs($admin)->get('/servicehub?meekijken=bestaat-niet')->assertRedirect('/servicehub');
+        $klant->forceFill(['active' => false])->save();
+        $this->actingAs($admin)->getJson('/os/staat', $mk)->assertForbidden();
     }
 
     public function test_een_klant_krijgt_alleen_de_updates_en_documenten_die_voor_hem_zijn(): void

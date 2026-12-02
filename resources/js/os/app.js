@@ -8,6 +8,9 @@ const ME_ROL = OSB.me.rol || 'Uitvoerder';
 const ME_NAME = OSB.me.naam || '';
 const IS_EXTERNAL = ME_ROL==='Klant'||ME_ROL==='Onderaannemer';
 const CAN_PREVIEW = ME_ROL==='Superadmin'||ME_ROL==='Directie';
+/* Meekijken met een klant: de server ziet dit tabblad als die klant (alleen kijken); het adres houdt ?meekijken= vast. Zie het blok "Meekijken met een klant". */
+const MK = OSB.meekijken;
+const MK_Q = MK?'?meekijken='+encodeURIComponent(MK.person):'';
 function myName(){ const e=S&&S.emps&&S.emps.find(x=>x.id===ME); return (e&&e.naam)||ME_NAME||'Renovion'; }
 function myFirst(){ return myName().split(' ')[0]; }
 function osPeople(){ return [...(S.emps||[]),...(S.extraUsers||[])].filter(x=>x.status!=='gedeactiveerd'); }
@@ -393,10 +396,10 @@ const NAV = [
 const OS_NOT_APP=/^\/(os|inloggen|uitloggen|build|manifest\.webmanifest|storage|up)(\/|$)/;
 function route(){ let p=location.pathname.replace(/^\/+|\/+$/g,''); try{ p=decodeURIComponent(p); }catch(e){} return p||'vandaag'; }
 function osRouted(){ dispatchEvent(new HashChangeEvent('hashchange')); }
-function go(r){ r=String(r||'').replace(/^[#/]+/,''); if(route()===(r||'vandaag')){ $('#side')?.classList.remove('open'); document.querySelector('.scrim')?.remove(); render(); return; } history.pushState(null,'','/'+r); osRouted(); }
+function go(r){ r=String(r||'').replace(/^[#/]+/,''); if(route()===(r||'vandaag')){ $('#side')?.classList.remove('open'); document.querySelector('.scrim')?.remove(); render(); return; } history.pushState(null,'','/'+r+MK_Q); osRouted(); }
 window.addEventListener('popstate',()=>osRouted());
 /* oude links met een hekje (#projecten) worden het echte adres */
-if(/^#[a-z]/i.test(location.hash)) history.replaceState(null,'','/'+location.hash.slice(1));
+if(/^#[a-z]/i.test(location.hash)) history.replaceState(null,'','/'+location.hash.slice(1)+MK_Q);
 
 window.addEventListener('hashchange',()=>{ $('#side').classList.remove('open'); document.querySelector('.scrim')?.remove(); const go=()=>{ render(); window.scrollTo(0,0); }; if(document.startViewTransition&&moOn()&&!document.querySelector('#layer .modal-bg')){ const vt=document.startViewTransition(go); vt.ready.catch(()=>{}); vt.finished.catch(()=>{}); } else go(); });
 
@@ -530,8 +533,8 @@ function vProject(id){
     <div class="acts"><button class="btn onnavy" data-act="nova">${ic('spark')}Vraag Nova</button><button class="btn onnavy" data-act="newtask" data-pid="${p.id}">${ic('plus')}Taak</button><button class="btn pri" data-act="pdtab" data-t="${p.phase<=3?(p.begroting?'offerte':'begroting'):p.phase<=5?'planning':'financien'}" data-pid="${p.id}">${p.phase<=2?'Naar begroting':p.phase===3?'Naar offerte':p.phase<=5?'Naar planning':'Naar financiën'} ${ic('chev')}</button></div></div>
     <div style="display:grid;gap:6px"><span class="eyebrow">Projectdossier · ${esc(p.type)}</span><h1>${esc(p.naam)}</h1><span class="sub">${esc([p.adres,p.plaats].filter(Boolean).join(', ')||'Adres nog onbekend')}</span><div class="rule"></div></div>
     <div class="bmeta"><div><span>Projectnummer</span><b>${p.id}</b></div><div><span>Opdrachtgever</span><b>${esc(c.naam)}</b></div><div><span>Fase</span><b>${PHASES[p.phase]}</b></div><div><span>Projectleider</span><b>${esc(empName(p.leider))}</b></div><div><span>Projectwaarde</span><b class="num">${eur(projectValue(p))}</b></div><div><span>${p.offerte&&p.offerte.zonder?'Opdracht':'Offerte'} ${p.offerte?esc(p.offerte.nr):''}</span><b>${p.offerte?(p.offerte.direct?'Direct gefactureerd':p.offerte.klus?'Opdracht gegeven':({concept:'Concept',verzonden:'Verzonden',geaccepteerd:'Ondertekend'})[p.offerte.status]):'Nog niet'}</b></div></div></div>
-  <div class="card card-b"><div class="stepper">${PHASES.map((ph,i)=>`<button class="step ${i<p.phase?'done':i===p.phase?'cur':''}" data-act="phaseclick" data-i="${i}" data-pid="${p.id}"><span class="o">${i<p.phase?ic('check'):i+1}</span><span>${ph}</span></button>`).join('')}</div></div>
-  <div class="tabs">${PD_TABS.map(([k,l])=>`<button class="tab ${tab===k?'on':''}" data-act="pdtab" data-t="${k}" data-pid="${p.id}">${l}${k==='taken'?`<span class="c">${S.tasks.filter(t=>t.pid===p.id&&t.status!=='afgerond').length}</span>`:''}</button>`).join('')}</div>
+  <div class="card card-b"><div class="stepper">${PHASES.map((ph,i)=>{ const sk=i<p.phase&&pSkip(p,i); return `<button class="step ${sk?'done skip':i<p.phase?'done':i===p.phase?'cur':''}" data-act="phaseclick" data-i="${i}" data-pid="${p.id}" ${sk?'title="Overgeslagen: opdracht zonder offerte"':''}><span class="o">${sk?'–':i<p.phase?ic('check'):i+1}</span><span>${ph}</span></button>`; }).join('')}</div></div>
+  <div class="tabs">${PD_TABS.map(([k,l])=>`<button class="tab ${tab===k?'on':''}" data-act="pdtab" data-t="${k}" data-pid="${p.id}">${k==='offerte'&&p.offerte&&p.offerte.zonder?'Opdracht':l}${k==='taken'?`<span class="c">${S.tasks.filter(t=>t.pid===p.id&&t.status!=='afgerond').length}</span>`:''}</button>`).join('')}</div>
   ${pdTab(p,tab)}</div>`;
 }
 function pdTab(p,tab){
@@ -1098,7 +1101,14 @@ function doSearch(q){
 }
 
 /* ---------- Events ---------- */
-function menuAt(btn,html){ closeMenus(); const r=btn.getBoundingClientRect(); const m=document.createElement('div'); m.className='menu'; m.id='popmenu'; m.innerHTML=html; document.body.appendChild(m); const w=m.offsetWidth; m.style.top=(r.bottom+6+window.scrollY)+'px'; m.style.left=Math.max(12,Math.min(window.innerWidth-w-12,r.right-w))+'px'; }
+function menuAt(btn,html){ closeMenus(); const m=document.createElement('div'); m.className='menu'; m.id='popmenu'; m.innerHTML=html; document.body.appendChild(m); m._btn=btn; menuPlace(); }
+/* Het menu zweeft boven de pagina (position:fixed, zie shell.css) en blijft altijd binnen het scherm: past het niet onder de knop, dan komt het erboven; past het nergens helemaal, dan scrolt het menu zelf en niet de pagina. Het prototype zette het altijd onder de knop, ook als daar geen ruimte was. */
+function menuPlace(){ const m=$('#popmenu'); if(!m||!m._btn||!m._btn.isConnected) return; const r=m._btn.getBoundingClientRect(), vw=window.innerWidth, vh=window.innerHeight, g=6, p=12;
+  m.style.maxHeight=''; const w=m.offsetWidth, h=m.offsetHeight, onder=vh-r.bottom-g-p, boven=r.top-g-p, op=h>onder&&boven>onder;
+  const ruimte=Math.max(140,Math.min(vh-2*p,op?boven:onder)), hh=Math.min(h,ruimte);
+  m.style.maxHeight=ruimte+'px'; m.style.top=Math.max(p,Math.min(vh-hh-p,op?r.top-g-hh:r.bottom+g))+'px'; m.style.left=Math.max(p,Math.min(vw-w-p,r.right-w))+'px'; }
+window.addEventListener('resize',menuPlace);
+window.addEventListener('scroll',e=>{ if(e.target.closest&&e.target.closest('#popmenu')) return; menuPlace(); },true);
 function closeMenus(){ $('#popmenu')?.remove(); }
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act],[data-go]'); if(!$('#popmenu')?.contains(e.target)&&!e.target.closest('#plusbtn,[data-act="usermenu"],#notifbtn')) closeMenus();
@@ -2098,7 +2108,7 @@ function vServiceHub(){
   const circ=2*Math.PI*36;
   const mode=UI.hubMode||'deel';
   return `<div class="page"><div class="hub">
-  <div class="alert info" ${IS_EXTERNAL?'data-os-hide':''}>${ic('home')}<div class="grow"><b>Klantweergave.</b> Zo ziet ${esc(c.contact||c.naam)} het project. Interne kosten, marges, beoordelingen en partnerprijzen worden nooit getoond.<div class="hub-acc">${acc?`<b>${esc(acc.naam)}</b> heeft toegang en logt in met ${esc(acc.mail)}.`:`${esc(c.contact||c.naam)} heeft nog geen toegang tot het portaal.`}</div></div>${acc?(ME_ROL==='Superadmin'||ME_ROL==='Directie'?`<button class="btn sm" data-act="u-pw" data-id="${acc.id}">${ic('lock')}Nieuw wachtwoord</button>`:''):`<button class="btn sm pri" data-act="hub-toegang" data-pid="${p.id}">${ic('plus')}Toegang geven</button>`}<select class="in" id="hubsel" style="width:auto;min-width:220px" aria-label="Bekijk als klant van project">${opts.map(x=>`<option value="${x.id}" ${x.id===p.id?'selected':''}>${esc(client(x.clientId).naam)} · ${esc(x.naam)}</option>`).join('')}</select></div>
+  <div class="alert info" ${IS_EXTERNAL?'data-os-hide':''}>${ic('home')}<div class="grow"><b>Klantweergave.</b> Zo ziet ${esc(c.contact||c.naam)} het project. Interne kosten, marges, beoordelingen en partnerprijzen worden nooit getoond.<div class="hub-acc">${acc?`<b>${esc(acc.naam)}</b> heeft toegang en logt in met ${esc(acc.mail)}.`:`${esc(c.contact||c.naam)} heeft nog geen toegang tot het portaal.`}</div></div>${acc?`<a class="btn sm" href="/servicehub?meekijken=${encodeURIComponent(acc.id)}" data-act="mk-start" title="Open het portaal zoals ${esc(acc.naam)} het ziet. Alleen kijken: er wordt niets opgeslagen.">${ic('eye')}Kijk mee met klant</a>`:''}${acc?(ME_ROL==='Superadmin'||ME_ROL==='Directie'?`<button class="btn sm" data-act="u-pw" data-id="${acc.id}">${ic('lock')}Nieuw wachtwoord</button>`:''):`<button class="btn sm pri" data-act="hub-toegang" data-pid="${p.id}">${ic('plus')}Toegang geven</button>`}<select class="in" id="hubsel" style="width:auto;min-width:220px" aria-label="Bekijk als klant van project">${opts.map(x=>`<option value="${x.id}" ${x.id===p.id?'selected':''}>${esc(client(x.clientId).naam)} · ${esc(x.naam)}</option>`).join('')}</select></div>
   ${isKlant&&opts.length>1?`<label class="hub-pick"><span>Uw projecten</span><select class="in" id="hubsel" aria-label="Kies een project">${opts.map(x=>`<option value="${x.id}" ${x.id===p.id?'selected':''}>${esc(x.naam)}</option>`).join('')}</select></label>`:''}
   <div class="band"><img class="bimg" src="${HERO}" alt="" aria-hidden="true">
     <div class="hub-prog"><div class="ring"><svg viewBox="0 0 86 86"><circle cx="43" cy="43" r="36" fill="none" stroke="#ffffff22" stroke-width="7"/><circle cx="43" cy="43" r="36" fill="none" stroke="var(--orange)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${circ*(1-(p.progress||0)/100)}"/></svg><b>${p.progress||0}%</b></div>
@@ -2129,7 +2139,7 @@ function vServiceHub(){
         ${inv.length?`<div style="margin-top:10px"><span class="lbl">Betaalhistorie</span>${inv.map(i=>`<div class="sumrow"><span>${i.nr} · ${esc(i.oms)}</span><span>${i.status==='betaald'?`<span class="pill ok">Betaald ${fmtD(i.betaald)}</span>`:i.verval<TODAY?'<span class="pill bad">Vervallen</span>':`<span class="pill blue">Vóór ${fmtD(i.verval)}</span>`}</span></div>`).join('')}</div>`:''}
       </div></div>
       <div class="card"><div class="card-h"><h3>Mijn <em>documenten</em></h3></div><div class="card-b">${docs.map(d=>`<div class="sumrow"><span class="docrow">${ic('file')}${esc(d.naam)}</span><span class="muted">${fmtD(d.datum)}</span></div>`).join('')}${inv.map(i=>`<button class="sumrow hs-docknop" data-act="inv-doc" data-nr="${i.nr}" title="Factuur bekijken"><span class="docrow">${ic('receipt')}Factuur ${i.nr}.pdf</span><span class="muted">${fmtD(i.datum)}</span></button>`).join('')}${!docs.length&&!inv.length?'<span class="muted">Nog geen documenten.</span>':''}</div></div>
-      <div class="card"><div class="card-h"><h3>Project<em>tijdlijn</em></h3></div><div class="card-b"><div class="phase-tl">${PHASES.map((ph,i)=>`<div class="pst ${i<p.phase?'done':i===p.phase?'cur':''}"><span class="o">${i<p.phase?ic('check'):i+1}</span><div><b>${ph}</b>${i>=p.phase-1&&i<=p.phase+1?`<small>${PHASE_UITLEG[i]}</small>`:''}</div></div>`).join('')}</div></div></div>
+      <div class="card"><div class="card-h"><h3>Project<em>tijdlijn</em></h3></div><div class="card-b"><div class="phase-tl">${PHASES.filter((ph,i)=>!(i<p.phase&&pSkip(p,i))).map(ph=>[ph,PHASES.indexOf(ph)]).map(([ph,i])=>`<div class="pst ${i<p.phase?'done':i===p.phase?'cur':''}"><span class="o">${i<p.phase?ic('check'):i+1}</span><div><b>${ph}</b>${i>=p.phase-1&&i<=p.phase+1?`<small>${PHASE_UITLEG[i]}</small>`:''}</div></div>`).join('')}</div></div></div>
     </div>
   </div></div></div>`;
 }
@@ -2646,12 +2656,13 @@ function docTpl(tk,p,s,opt){ opt=opt||{}; const T=TPLS[tk], o=hsO(), c=client(p.
   return HS.doc(o,{aan:T.sub?hsAanSub(s):hsAanKlant(c,p),titel:t.titel||T.naam,meta:[['Datum',esc(hsD(opt.datum||TODAY))],['Projectnummer',esc(p.id)],['Betreft',esc(p.naam)]],body:t.html+HS.sig(zij,wij)}); }
 function docFactuur(i){ const p=proj(i.pid)||{}, c=client(p.clientId), o=hsO(), of=p.offerte||{}; const pc=pBtw(p), ex=r2(+i.bedrag||0), btw=r2(ex*pc/100), tot=r2(ex+btw), verlegd=pc===0;
   const oms=i.oms||(i.eind?'Eindafrekening':'Factuur'); const term=(p.termijnen||[]).length>1&&(p.termijnen||[])[i.termijn]&&!i.eind&&!i.mw&&!i.regie;
-  const noot=[verlegd?'Btw verlegd naar afnemer (artikel 12, lid 5, Wet OB 1968).':'',
+  const vorige=(i.corr||[]).slice(-1)[0];
+  const noot=[i.versie>1&&vorige?`Gecorrigeerde factuur (versie ${i.versie}). Deze vervangt de factuur ${i.nr} van ${hsD(vorige.was.datum)}.`:'',verlegd?'Btw verlegd naar afnemer (artikel 12, lid 5, Wet OB 1968).':'',
     i.status==='betaald'?`Deze factuur is voldaan${i.betaald?' op '+hsD(i.betaald):''}. Hartelijk dank.`:i.status==='concept'?'Dit is een concept: de factuur is nog niet verzonden.':`Wij verzoeken u ${eur(tot)} uiterlijk ${hsD(i.verval)} over te maken${o.iban?` op ${o.iban} ten name van ${o.naam}`:''}, onder vermelding van factuurnummer ${i.nr}.`].filter(Boolean).map(esc).join('<br>');
   return HS.doc(o,{aan:hsAanKlant(c,p),titel:'Factuur',label:i.status==='concept'?'Concept':'',
     meta:[['Factuurnummer',esc(i.nr)],['Factuurdatum',esc(hsD(i.datum))],i.status!=='concept'&&i.verval?['Vervaldatum',esc(hsD(i.verval))]:null,['Betreft',esc((term?`Termijn ${i.termijn+1}: `:'')+oms)]].filter(Boolean),
-    kv:[['Werkadres',esc([p.adres,p.plaats].filter(Boolean).join(', '))],['Werknummer',esc(p.id||'')],['Offerte',of.nr&&!of.zonder?esc(of.nr):''],['Uw referentie',esc(of.ref||'')],['Akkoord',of.accepted?esc(hsD(of.accepted)+(of.signedBy?', '+of.signedBy:'')):'']],
-    body:HS.tabel({regels:[{t:oms,sub:of.nr&&!of.zonder?`Conform offerte ${of.nr}`:of.ref?`Conform uw opdracht ${of.ref}`:'Conform opdracht',bedrag:eur(ex)}],totalen:[['Subtotaal',eur(ex)],[verlegd?'Btw verlegd':`Btw ${pc}%`,eur(btw)]],totaal:['Totaal te betalen',eur(tot)]}),
+    kv:[['Werkadres',esc([p.adres,p.plaats].filter(Boolean).join(', '))],['Werknummer',esc(p.id||'')],['Offerte',of.nr&&!of.zonder?esc(of.nr):''],['Uw referentie',esc(i.ref||of.ref||'')],['Akkoord',of.accepted?esc(hsD(of.accepted)+(of.signedBy?', '+of.signedBy:'')):'']],
+    body:HS.tabel({regels:[{t:oms,sub:invSub(p,i),bedrag:eur(ex)}],totalen:[['Subtotaal',eur(ex)],[verlegd?'Btw verlegd':`Btw ${pc}%`,eur(btw)]],totaal:['Totaal te betalen',eur(tot)]}),
     noot,voet:[c.kvk||c.btw?`${c.naam}: ${[c.kvk&&'KvK '+c.kvk,c.btw&&'Btw '+c.btw].filter(Boolean).join(' | ')}`:'']}); }
 function mHsDoc(titel,html){ modal(esc(titel),`<div class="hs-wrap">${html}</div><p class="hs-tip">Kies in het afdrukvenster “Opslaan als pdf” om het document te bewaren of door te sturen.</p>`,
   `<button class="btn" data-act="mclose">Sluiten</button><button class="btn pri" data-act="hs-print">${ic('file')}Afdrukken / PDF</button>`,true); const m=document.querySelector('#layer .modal'); if(m) m.classList.add('hs-modal'); }
@@ -3363,7 +3374,7 @@ function mInfo(t,b){ modal(t,`<p style="margin:0">${b}</p>`,`<button class="btn 
 document.addEventListener('click',async e=>{ const el=e.target.closest('[data-act]'); if(!el) return; const a=el.dataset.act;
   if(a==='installapp'){ closeMenus(); installInfo(); }
   if(a==='doinstall'&&_bip){ _bip.prompt(); const r=await _bip.userChoice.catch(()=>null); _bip=null; closeModal(); if(r&&r.outcome==='accepted') toast('Installatie gestart'); }
-  if(a==='usermenu'){ setTimeout(()=>{ const m=$('#popmenu'); if(m&&!m.querySelector('[data-act="installapp"]')&&!IS_APP){ const hr=m.querySelector('hr'); const b=document.createElement('button'); b.dataset.act='installapp'; b.innerHTML=ic('down')+'Installeren als app'; hr?m.insertBefore(b,hr):m.appendChild(b); } },0); }
+  if(a==='usermenu'){ const add=()=>{ const m=$('#popmenu'); if(m&&!m.querySelector('[data-act="installapp"]')&&!IS_APP){ const hr=m.querySelector('hr'); const b=document.createElement('button'); b.dataset.act='installapp'; b.innerHTML=ic('down')+'Installeren als app'; hr?m.insertBefore(b,hr):m.appendChild(b); menuPlace(); } }; $('#popmenu')?add():setTimeout(add,0); }
 });
 
 /* Nova-begroeting op de telefoon na een paar seconden vanzelf weg */
@@ -6229,13 +6240,14 @@ vKlanten=function(){ const f=UI.klSeg||'alle'; const L=S.clients.filter(c=>f==='
   <div class="grid g3"><div class="card kpi dark"><span class="lbl">Relaties</span><span class="v num">${S.clients.length}</span></div><div class="card kpi"><span class="lbl">Particulier</span><span class="v num">${n('particulier')}</span><span class="s">standaard 14 dagen</span></div><div class="card kpi"><span class="lbl">Zakelijk</span><span class="v num">${n('zakelijk')}</span><span class="s">partners en aannemers</span></div></div>
   <div class="seg">${[['alle','Alle'],['particulier','Particulier'],['zakelijk','Zakelijk'],['leads',`Leads (${clOpen().length})`]].map(([k,l])=>`<button class="${f===k?'on':''}" data-act="kl-seg" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="card tw"><table class="t"><thead><tr><th>Klant</th><th>Klantnr.</th><th>Soort</th><th>Contact</th><th>Betaling</th><th>Dossiers</th><th class="r">Totale waarde</th><th></th></tr></thead><tbody>
-  ${L.map(c=>{ const ps=S.projects.filter(p=>p.clientId===c.id); return `<tr class="click" ${ps[0]?`data-go="project-${ps[0].id.toLowerCase()}"`:c.lead?`data-act="cl-open" data-id="${c.id}"`:''}><td><div class="row">${avatar(c.naam,'sm')}<b>${esc(c.naam)}</b></div></td><td><span class="code">${esc(c.nr)}</span></td><td><span class="pill ${segOf(c)==='zakelijk'?'blue':'mut'}">${segOf(c)==='zakelijk'?'Zakelijk':'Particulier'}</span></td><td>${esc(c.contact||'')}<div class="sub">${klTel(c)?esc(klTel(c)):'<span class="dn">Geen telefoon</span>'}</div></td><td>${betaalDagen(c)} dagen<div class="sub">${c.herinnering?'herinnering aan':'geen herinnering'}</div></td><td>${ps.map(p=>phasePill(p)).join(' ')||(c.lead?clPill(c):'—')}</td><td class="r">${eur0(ps.reduce((s,p)=>s+projectValue(p),0))}</td><td class="r"><div class="t-btns"><button class="btn xs" data-act="pn-new" data-id="${c.id}" title="Nieuw project voor deze klant, zonder aanvraag">${ic('plus')}Project</button><button class="btn xs" data-act="kl-set" data-id="${c.id}">${ic('gear')}Instellingen</button></div></td></tr>`; }).join('')||'<tr><td colspan="8"><div class="empty">Geen klanten in deze weergave.</div></td></tr>'}
+  ${L.map(c=>{ const ps=S.projects.filter(p=>p.clientId===c.id); return `<tr class="click" ${ps[0]?`data-go="project-${ps[0].id.toLowerCase()}"`:c.lead?`data-act="cl-open" data-id="${c.id}"`:''}><td><div class="row">${avatar(c.naam,'sm')}<b>${esc(c.naam)}</b></div></td><td><span class="code">${esc(c.nr)}</span></td><td><span class="pill ${segOf(c)==='zakelijk'?'blue':'mut'}">${segOf(c)==='zakelijk'?'Zakelijk':'Particulier'}</span>${c.vast?'<div class="sub"><span class="pill or" title="Nieuw werk begint als klus, zonder aanvraag of offerte">Vaste opdrachtgever</span></div>':''}</td><td>${esc(c.contact||'')}<div class="sub">${klTel(c)?esc(klTel(c)):'<span class="dn">Geen telefoon</span>'}</div></td><td>${betaalDagen(c)} dagen<div class="sub">${c.herinnering?'herinnering aan':'geen herinnering'}</div></td><td>${ps.map(p=>phasePill(p)).join(' ')||(c.lead?clPill(c):'—')}</td><td class="r">${eur0(ps.reduce((s,p)=>s+projectValue(p),0))}</td><td class="r"><div class="t-btns"><button class="btn xs" data-act="pn-new" data-id="${c.id}" title="Nieuw project voor deze klant, zonder aanvraag">${ic('plus')}Project</button><button class="btn xs" data-act="kl-set" data-id="${c.id}">${ic('gear')}Instellingen</button></div></td></tr>`; }).join('')||'<tr><td colspan="8"><div class="empty">Geen klanten in deze weergave.</div></td></tr>'}
   </tbody></table></div></div>`; };
 function mKlant(c){ const link=`${location.host}/inloggen`;
   modal(`Klant · ${esc(c.naam)}`,`<form class="fg" data-form="klset" data-id="${c.id}" data-zk="${c.soort==='Zakelijk'?1:0}"><div class="f"><label>Klantnummer</label><input class="in" value="${esc(c.nr)}" readonly></div><div class="f"><label for="kl-s">Soort</label><select class="in" id="kl-s" name="soort"><option ${c.soort!=='Zakelijk'?'selected':''} value="Particulier">Particulier (klus)</option><option ${c.soort==='Zakelijk'?'selected':''} value="Zakelijk">Zakelijk (partner / aannemer)</option></select></div>
     <div class="f"><label for="kl-contact">Contactpersoon</label><input class="in" id="kl-contact" name="contact" value="${esc(c.contact||'')}"></div><div class="f"><label for="kl-mail">E-mail</label><input class="in" id="kl-mail" name="mail" type="email" value="${esc(c.mail||'')}"></div>
     ${klTelVelden('kl',c)}<div class="f"><label for="kl-factadres">Factuuradres</label><input class="in" id="kl-factadres" name="factAdres" placeholder="Straat en huisnummer" value="${esc(c.factAdres||'')}"></div><div class="f"><label for="kl-factpc">Postcode en plaats</label><input class="in" id="kl-factpc" name="factPc" placeholder="1234 AB Plaats" value="${esc(c.factPc||'')}"></div>${klZakVelden('kl',c)}${klBronVeld('kl',klBron(c))}
     <div class="f"><label for="kl-b">Betaaltermijn</label><select class="in" id="kl-b" name="betaal">${[14,30].map(d=>`<option value="${d}" ${betaalDagen(c)===d?'selected':''}>${d} dagen</option>`).join('')}</select></div><label class="row full" style="cursor:pointer"><input type="checkbox" name="herinnering" ${c.herinnering?'checked':''}> Betalingsherinnering sturen bij vervallen factuur</label>
+    <label class="row full" style="cursor:pointer;align-items:flex-start"><input type="checkbox" name="vast" ${c.vast?'checked':''} style="margin-top:3px"> <span><b>Vaste opdrachtgever</b> · nieuw werk begint als klus: geen aanvraag of offerte, na het werk één factuur. Een offerte maken kan altijd nog.</span></label>
     <div class="f full"><label for="kl-r">Relatie opdrachtgever (zakelijk)</label><input class="in" id="kl-r" name="relatie" value="${esc(c.relatie||'')}" placeholder="Bijv. vaste partner, raamovereenkomst, hoofdaannemer"></div>
     <div class="f full"><label>Persoonlijke link klantportaal</label><div class="row" style="gap:6px"><input class="in" value="${esc(link)}" readonly><button type="button" class="btn sm" data-act="kl-copy" data-l="${esc(link)}">${ic('link')}Kopiëren</button></div><small class="muted">Met een klantaccount (Teambeheer, Gebruiker uitnodigen, rol Klant) logt de opdrachtgever hier in en ziet hij zijn project, offertes en facturen.</small></div></form>`,
     `<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="kl-save" data-id="${c.id}">Opslaan</button>`); }
@@ -6265,7 +6277,7 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
   if(a==='kl-seg'){ UI.klSeg=el.dataset.v; render(); }
   if(a==='kl-set'){ mKlant(S.clients.find(c=>c.id===el.dataset.id)); }
   if(a==='kl-copy'){ try{ navigator.clipboard.writeText('https://'+el.dataset.l); }catch(_){} toast('Persoonlijke link gekopieerd.'); }
-  if(a==='kl-save'){ const c=S.clients.find(x=>x.id===el.dataset.id); const f=document.querySelector('[data-form="klset"]'); const v=formData(f); if(v.mail&&!/^\S+@\S+\.\S+$/.test(v.mail)) return fieldErr(f,'mail','Dit e-mailadres klopt niet.'); if(!klCheck(f,v)) return; Object.assign(c,{contact:v.contact||c.contact||c.naam,mail:v.mail,tel:v.tel},klExtra(v)); c.soort=f.soort.value; c.betaal=+f.betaal.value; c.herinnering=f.herinnering.checked; c.relatie=f.relatie.value.trim(); closeModal(); commit(`${c.naam}: ${segOf(c)}, ${c.betaal} dagen${c.herinnering?'':' zonder herinnering'}`); }
+  if(a==='kl-save'){ const c=S.clients.find(x=>x.id===el.dataset.id); const f=document.querySelector('[data-form="klset"]'); const v=formData(f); if(v.mail&&!/^\S+@\S+\.\S+$/.test(v.mail)) return fieldErr(f,'mail','Dit e-mailadres klopt niet.'); if(!klCheck(f,v)) return; Object.assign(c,{contact:v.contact||c.contact||c.naam,mail:v.mail,tel:v.tel},klExtra(v)); c.soort=f.soort.value; c.betaal=+f.betaal.value; c.herinnering=f.herinnering.checked; c.relatie=f.relatie.value.trim(); if(f.vast.checked) c.vast=true; else delete c.vast; closeModal(); commit(`${c.naam}: ${segOf(c)}, ${c.betaal} dagen${c.herinnering?'':' zonder herinnering'}`); }
 },true);
 /* offerte: betaaltermijn in de voorwaarden */
 { const _vw=ofVW; ofVW=function(p){ const C=_vw(p); const c=client(p.clientId); C.splice(1,0,['Betalingstermijn',`Facturen betaalt u binnen ${betaalDagen(c)} dagen na factuurdatum.`]); return C; }; }
@@ -6711,6 +6723,49 @@ if(!S.r34p){ S.r34p=1; const id=newPD(); const p={id,naam:'Unica · stucwerk kan
   S.projects.unshift(p); mkBegroting(p); const set=(oms,q)=>{ for(const ch of p.begroting.chapters) for(const pr of ch.pars) for(const l of pr.lines) if(l.d===oms) l.q=q; }; set('Stucwerk wand tot 8 mm, behangklaar',420); set('Plafond gladpleisterwerk, ondergrond stucplaten',160); set('Hoekbeschermer',36); save(); }
 (()=>{ return; /* Caveat staat al in de pagina */ if(document.querySelector('link[data-caveat]')) return; const l=document.createElement('link'); l.rel='stylesheet'; l.href='https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap'; l.dataset.caveat=1; document.head.appendChild(l); })();
 
+/* ---------- Factuur bewerken en corrigeren ----------
+   Het prototype kende alleen Verzenden. Een concept is nu aan te passen (omschrijving, regel eronder, bedrag, referentie van de
+   klant) met behoud van het nummer. Een verzonden, nog niet betaalde factuur corrigeer je: hij gaat met hetzelfde nummer terug naar
+   concept, de oude waarden en de reden staan in i.corr en het logboek, en i.versie telt op. Een betaalde factuur blijft dicht.
+   Is het de enige factuur van de opdracht (direct gefactureerd of een klus), dan loopt de contractwaarde van het dossier mee. */
+function invMag(){ return !IS_EXTERNAL&&['facturatie','financieel','offertes'].some(k=>allowed(curRol(),k)); }
+function invEnig(p,i){ const o=p&&p.offerte; return !!(o&&(o.direct||o.klus)&&i.termijn===0&&(p.termijnen||[]).length===1&&!i.eind&&!i.mw&&!i.regie); }
+function invSubStd(p,i){ const of=(p&&p.offerte)||{}; const ref=(i&&i.ref)||of.ref; return of.nr&&!of.zonder?`Conform offerte ${of.nr}`:ref?`Conform uw opdracht ${ref}`:'Conform opdracht'; }
+function invSub(p,i){ return i&&i.sub!=null?i.sub:invSubStd(p,i); }
+function mFactuurBewerk(i){ const p=proj(i.pid)||{}, c=client(p.clientId), o=p.offerte||{}; const corr=i.status==='verzonden'; const enig=invEnig(p,i);
+  const schema=!enig&&i.termijn>=0&&!i.eind&&!i.mw&&!i.regie&&+o.basis>0&&(p.termijnen||[])[i.termijn]?r2(o.basis*p.termijnen[i.termijn].pct/100):null;
+  modal(`Factuur ${esc(i.nr)} ${corr?'corrigeren':'bewerken'}`,`<form class="fg" data-form="invedit" data-nr="${esc(i.nr)}" data-pid="${esc(i.pid)}" data-std="${esc(invSubStd(p,i))}">
+    ${corr?`<div class="full alert warn">${ic('alert')}<div class="grow"><b>Deze factuur is op ${fmtD(i.datum)} verzonden naar ${esc(c.naam)}.</b> Na het opslaan staat hij weer als concept klaar, met hetzelfde nummer. Verstuur hem daarna opnieuw; de wijziging komt in het logboek van het dossier.</div></div>`:''}
+    <div class="f full"><label for="ie-oms">Omschrijving op de factuur</label><input class="in" id="ie-oms" name="oms" value="${esc(i.oms||'')}" required></div>
+    <div class="f full"><label for="ie-sub">Regel onder de omschrijving</label><input class="in" id="ie-sub" name="sub" value="${esc(invSub(p,i))}" placeholder="Bijv. Conform uw opdracht van 28 november"></div>
+    <div class="f"><label for="ie-bedrag">Bedrag excl. btw (€)</label><input class="in num" id="ie-bedrag" name="bedrag" type="number" min="0" step="0.01" inputmode="decimal" value="${r2(+i.bedrag||0)}" required></div>
+    <div class="f"><label for="ie-incl">${btwInclLbl(p)}</label><input class="in num" id="ie-incl" readonly tabindex="-1" value="${eur((+i.bedrag||0)*btwF(p))}"></div>
+    ${schema!=null?`<small class="muted full" style="margin-top:-6px">Volgens het betalingsschema is deze termijn ${eur(schema)} excl. btw.</small>`:''}
+    <div class="f full"><label for="ie-ref">Referentie of inkoopnummer klant</label><input class="in" id="ie-ref" name="ref" value="${esc(i.ref||o.ref||'')}" placeholder="Optioneel"></div>
+    ${corr?`<div class="f full"><label for="ie-reden">Reden van de correctie</label><input class="in" id="ie-reden" name="reden" placeholder="Bijv. bedrag aangepast na overleg met de klant" required></div>`:''}
+    ${enig?`<div class="full alert info">${ic('euro')}<div class="grow">Dit is de enige factuur van deze opdracht. De contractwaarde van het dossier loopt mee met het bedrag.</div></div>`:''}
+  </form>`,`<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="submit">${corr?'Corrigeren en als concept klaarzetten':'Opslaan'}</button>`); }
+R2_FORMS.invedit=(f,v)=>{ const i=S.invoices.find(x=>x.nr===f.dataset.nr); if(!i||!invMag()) return closeModal();
+  if(i.status==='betaald'){ closeModal(); return toast('Een betaalde factuur kun je niet meer aanpassen.','warn'); }
+  const p=proj(i.pid); const corr=i.status==='verzonden'; const bedrag=r2(parseFloat(String(v.bedrag).replace(',','.')));
+  if(!v.oms) return fieldErr(f,'oms','Omschrijf waar de factuur voor is.'); if(!(bedrag>0)) return fieldErr(f,'bedrag','Vul het bedrag excl. btw in.');
+  if(corr&&!v.reden) return fieldErr(f,'reden','Vul in waarom je de factuur corrigeert.');
+  const was={oms:i.oms,sub:invSub(p,i),bedrag:i.bedrag,ref:i.ref||(p.offerte&&p.offerte.ref)||'',datum:i.datum,verval:i.verval}; const ref=v.ref||'', sub=v.sub||''; const W=[];
+  if(was.oms!==v.oms) W.push('omschrijving'); if(was.sub!==sub) W.push('regel onder de omschrijving'); if(Math.abs((+was.bedrag||0)-bedrag)>.004) W.push(`bedrag ${eur(was.bedrag)} wordt ${eur(bedrag)}`); if(was.ref!==ref) W.push('referentie');
+  if(!W.length){ closeModal(); return toast('Er is niets gewijzigd.'); }
+  i.oms=v.oms; i.bedrag=bedrag; if(ref) i.ref=ref; else delete i.ref; if(sub!==invSubStd(p,i)) i.sub=sub; else delete i.sub;
+  if(invEnig(p,i)){ const o=p.offerte; if(o.basisWas==null&&Math.abs((+o.basis||0)-bedrag)>.004) o.basisWas=o.basis; o.basis=bedrag; p.waarde=bedrag; p.termijnen[0].oms=v.oms; if(ref) o.ref=ref; else delete o.ref; }
+  if(corr){ (i.corr=i.corr||[]).push({d:TODAY,door:ME,reden:v.reden,was}); i.versie=(i.versie||1)+1; i.status='concept'; }
+  addActivity(p,corr?`Factuur ${i.nr} gecorrigeerd (${W.join(', ')}): ${v.reden}. Staat als concept klaar om opnieuw te verzenden.`:`Conceptfactuur ${i.nr} aangepast: ${W.join(', ')}`,'blue');
+  closeModal(); commit(corr?`Factuur ${esc(i.nr)} is gecorrigeerd en staat als concept klaar. Verstuur hem opnieuw.`:`Factuur ${esc(i.nr)} aangepast.`); };
+document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act="inv-edit"]'); if(!el) return; e.preventDefault(); e.stopPropagation(); const i=S.invoices.find(x=>x.nr===el.dataset.nr); if(i&&invMag()&&i.status!=='betaald') mFactuurBewerk(i); },true);
+document.addEventListener('input',e=>{ if(e.target.id!=='ie-bedrag') return; const o=$('#ie-incl'), p=proj((e.target.form||{dataset:{}}).dataset.pid); if(o) o.value=+e.target.value>0?eur(+e.target.value*btwF(p)):'—'; });
+/* overal waar een factuur te verzenden of als betaald te markeren is, komt Bewerken of Corrigeren ernaast */
+{ const _r=render; render=function(...a){ const r=_r.apply(this,a); if(invMag()) document.querySelectorAll('#view [data-act="sendinv"][data-nr],#view [data-act="payinv"][data-nr]').forEach(b=>{ const par=b.parentElement; if(!par||par.querySelector(`[data-act="inv-edit"][data-nr="${b.dataset.nr}"]`)) return; const send=b.dataset.act==='sendinv';
+      b.insertAdjacentHTML('beforebegin',`<button class="btn ${b.classList.contains('xs')?'xs':'sm'} ghost" data-act="inv-edit" data-nr="${esc(b.dataset.nr)}" title="${send?'Omschrijving, bedrag of referentie aanpassen':'Verzonden factuur corrigeren en opnieuw verzenden'}">${ic('pen')}${send?'Bewerken':'Corrigeren'}</button> `); }); return r; }; }
+/* een opdracht zonder offerte (klus of direct gefactureerd): welke stappen zijn nooit doorlopen */
+function pSkip(p,i){ const o=p&&p.offerte; if(!o||!o.zonder) return false; return i===3||(i===2&&!p.begroting)||(i<=1&&(p.route==='klus'||p.route==='direct')); }
+
 /* ---------- Standaardregel btw ----------
    Aannemer of andere zakelijke opdrachtgever: 0% (btw verlegd). Particulier met een woning ouder dan 2 jaar en alleen
    stuc- of schilderwerk (sauswerk): 9%. Anders 21%. Het formulier kiest het tarief; wie het zelf wijzigt, houdt zijn keuze. */
@@ -6814,7 +6869,7 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
    bij een zakelijke opdrachtgever met een afgesproken prijs gaat het meteen door naar Direct factureren. Het prototype kende
    deze route alleen via de aanvraagmail (mbOut). */
 function mProjectNieuw(cid,vv,pre){ const L=S.clients.slice().sort((a,b)=>String(a.naam).localeCompare(String(b.naam),'nl')); const c0=cid?S.clients.find(c=>c.id===cid):null; const nieuw=!L.length;
-  vv=vv==='klus'?'klus':'calc'; pre=pre||{}; /* vv = de route die voorgeselecteerd staat; pre = wat er al in het aanvraagformulier was ingevuld */
+  vv=vv==='klus'||(c0&&c0.vast)?'klus':'calc'; pre=pre||{}; /* een vaste opdrachtgever begint in de korte route */ /* vv = de route die voorgeselecteerd staat; pre = wat er al in het aanvraagformulier was ingevuld */
   modal(PN_TITEL[vv],`<form class="fg" data-form="projnieuw" data-zk="${c0&&c0.soort==='Zakelijk'?1:0}" data-new="${nieuw?1:0}" data-vv="${vv}" data-afr="vast">
     <div class="f full"><label for="pn-cid">Klant</label><select class="in" id="pn-cid" name="cid">${L.length&&!c0?'<option value="" selected>Kies een klant…</option>':''}${L.map(c=>`<option value="${c.id}" ${c0&&c0.id===c.id?'selected':''}>${esc(c.naam)}${c.plaats?' · '+esc(c.plaats):''}${c.nr?' · '+esc(c.nr):''}</option>`).join('')}<option value="new" ${nieuw?'selected':''}>Nieuwe klant…</option></select></div>
     <div class="pn-new pn-sub"><div class="f"><label for="pn-soort">Soort</label><select class="in" id="pn-soort" name="soort"><option value="Particulier">Particulier (klus)</option><option value="Zakelijk">Zakelijk (partner / aannemer)</option></select></div>
@@ -6857,10 +6912,12 @@ document.addEventListener('change',e=>{ const t=e.target; if(!t||t.id!=='pn-cid'
   const nw=t.value==='new'; f.dataset.new=nw?'1':'0'; f.dataset.zk=(c?c.soort:nw?f.elements.soort.value:'')==='Zakelijk'?'1':'0';
   if(c&&c.plaats&&!f.elements.adres.value) f.elements.plaats.value=c.plaats;
   if(f.dataset.zk==='0'&&f.querySelector('[name="vervolg"][value="fact"]').checked) f.querySelector('[name="vervolg"][value="calc"]').checked=true; /* direct factureren is alleen zakelijk; een klus kan bij iedereen */
+  if(c&&c.vast&&f.dataset.vvHand!=='1') f.querySelector('[name="vervolg"][value="klus"]').checked=true; /* vaste opdrachtgever: de korte route, tenzij iemand zelf al koos */
   if(c&&f.elements.door&&(!f.elements.door.value||f.elements.door.dataset.auto==='1')){ f.elements.door.value=c.contact||''; f.elements.door.dataset.auto='1'; }
   btwSync(f); if(nw){ const n=f.elements.naam; n&&n.focus(); } });
 document.addEventListener('change',e=>{ const t=e.target; if(t&&t.name==='soort'&&t.form&&t.form.dataset.form==='projnieuw'&&t.value!=='Zakelijk'&&t.form.querySelector('[name="vervolg"][value="fact"]').checked) t.form.querySelector('[name="vervolg"][value="calc"]').checked=true; });
 document.addEventListener('input',e=>{ if(e.target&&e.target.id==='pn-door') e.target.dataset.auto='0'; });
+document.addEventListener('change',e=>{ const t=e.target; if(t&&t.name==='vervolg'&&t.form&&t.form.dataset.form==='projnieuw') t.form.dataset.vvHand='1'; });
 document.addEventListener('input',e=>{ const f=e.target.closest&&e.target.closest('[data-form="projnieuw"]'); if(!f||f.dataset.new!=='1') return; const box=f.querySelector('#pn-dup'); if(!box) return; const ms=dupMatches(formData(f));
   box.innerHTML=ms.length?`<div class="alert warn">${ic('users')}<div class="grow"><b>Deze klant bestaat mogelijk al.</b> ${ms.map(({c,why})=>`${esc(c.naam)}${c.plaats?' · '+esc(c.plaats):''} (zelfde ${why.join(' en ')})`).join(', ')}. Kies hem dan bovenaan bij Klant.</div></div>`:''; });
 R2_FORMS.projnieuw=function(f,v){ let c=v.cid&&v.cid!=='new'?S.clients.find(x=>x.id===v.cid):null; const bestaand=!!c;
@@ -7271,9 +7328,64 @@ function osLinkFiles(){ const names=new Map(); osWalk(S,o=>{ if(Array.isArray(o)
   while((n=w.nextNode())){ const t=n.nodeValue.trim(); if(names.has(t)&&!n.parentElement.closest('a,button,input,textarea,select')) hits.push([n,names.get(t)]); }
   for(const [node,url] of hits){ const a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener'; a.className='os-file'; a.title='Bestand openen'; node.parentNode.insertBefore(a,node); a.appendChild(node); } }
 { const _rF=render; render=function(...a){ const r=_rF.apply(this,a); try{ osLinkFiles(); }catch(e){} return r; }; }
-if(OSB.debug) window.__os={ get S(){ return S; }, UI, render:()=>render(), save:()=>save(), route:()=>route(), go:r=>go(r), accounts:(l,t)=>showAccounts(l,t) }; /* alleen lokaal, voor tests */
+if(OSB.debug) window.__os={ get S(){ return S; }, UI, render:()=>render(), save:()=>save(), route:()=>route(), go:r=>go(r), accounts:(l,t)=>showAccounts(l,t), screens:()=>{ const rol=curRol(); return [...new Set([...SECTIONS.flatMap(s=>s.r.map(x=>x[0])),...Object.values(PERM).filter(Array.isArray).flat()])].filter(k=>allowed(rol,k)); } }; /* alleen lokaal, voor tests */
 if(IS_EXTERNAL) document.body.classList.add('os-ext'); /* klant en partner: geen interne knoppen in de bovenbalk */
 if(ME_ROL==='Klant'){ document.body.classList.add('os-klant'); for(const g of NAV) for(const it of g.items) if(it[0]==='servicehub') it[1]='Mijn project'; } /* de klant heeft één scherm: geen zoekbalk of meldingenbel, en het menu heet zoals hij het ziet */
+/* ---------- Meekijken met een klant ----------
+   "Kijk mee met klant" (Klantportaal, in de balk met wie toegang heeft) opent dit tabblad opnieuw als die klant: /servicehub?meekijken={persoon}.
+   De server (middleware Meekijken) levert dan precies wat de klant krijgt en slaat niets op; een wijziging komt terug als geweigerd en het scherm
+   springt terug. Het geldt per tabblad: de sessie en andere tabbladen blijven van de medewerker. Stoppen (balk bovenaan of "Stop meekijken" in het
+   gebruikersmenu) gaat terug naar het scherm waar je vandaan kwam. */
+function mkStop(){ let t='/servicehub'; try{ t=sessionStorage.getItem('rn-mk-terug')||t; sessionStorage.removeItem('rn-mk-terug'); }catch(e){} location.href=t; }
+if(MK){
+  document.body.classList.add('os-mk');
+  try{ const r=document.referrer?new URL(document.referrer):null; if(r&&r.origin===location.origin&&!r.searchParams.has('meekijken')&&!OS_NOT_APP.test(r.pathname)) sessionStorage.setItem('rn-mk-terug',r.pathname); }catch(e){}
+  const bar=document.createElement('div'); bar.className='mk-bar'; bar.setAttribute('role','status');
+  bar.innerHTML=`${ic('eye')}<span class="mk-t"><b>Je kijkt mee met ${esc(MK.naam)}</b><span class="mk-s"> · Je ziet wat de klant ziet. Wat je hier doet, wordt niet opgeslagen.</span></span><button type="button" data-act="mk-stop">Stoppen</button>`;
+  document.querySelector('.main')?.prepend(bar);
+  let mkToast=0; OSB.hooks.readonly=()=>{ if(Date.now()-mkToast<4000) return; mkToast=Date.now(); toast('Je kijkt alleen mee: dit is niet opgeslagen.'); };
+  /* uitloggen zou de medewerker zelf uitloggen: in dit tabblad stopt het alleen het meekijken */
+  document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act]'); if(!el) return; const a=el.dataset.act;
+    if(a==='mk-stop'||a==='logout'){ e.preventDefault(); e.stopPropagation(); mkStop(); }
+    else if(a==='usermenu') setTimeout(()=>{ const b=document.querySelector('#popmenu [data-act="logout"]'); if(b) b.innerHTML=ic('logout')+'Stop meekijken'; },0); },true);
+}
+/* ---------- Demo-omgeving ----------
+   Een volledig gevuld systeem om te laten zien en mee te oefenen, los van het echte systeem: de server houdt de demo in eigen tabellen
+   (App\Os\Space en App\Os\Demo) en vult hem elke nacht opnieuw. Wie in de demo zit, ziet bovenaan een vaste balk en wisselt daar van rol.
+   Dat is geen voorbeeldweergave zoals "Bekijk het systeem als rol": de server logt je in als het demo-account van die rol, dus een klant
+   krijgt echt alleen zijn eigen project en een partner alleen zijn eigen dossier. Directie opent de demo vanuit het gebruikersmenu en
+   komt met "Terug naar mijn eigen account" weer terug; wie met het demo-account zelf inlogde, logt uit. */
+const DEMO = OSB.demo;
+/* eerst alles opslaan wat nog onderweg is: daarna is de sessie van een ander account en komt een late opslag niet meer aan */
+async function demoKlaar(){ for(let i=0;i<10&&OSB.hasUnsaved();i++){ try{ await OSB.flush(); }catch(_){ } await new Promise(r=>setTimeout(r,80)); } }
+function demoPost(url){ const f=document.createElement('form'); f.method='POST'; f.action=url; f.hidden=true; const t=document.createElement('input'); t.name='_token'; t.value=OSB.csrf; f.appendChild(t); document.body.appendChild(f); f.submit(); }
+if(DEMO&&DEMO.rollen){
+  document.body.classList.add('os-demo');
+  const bar=document.createElement('div'); bar.className='demo-bar'; bar.setAttribute('role','status');
+  bar.innerHTML=`${ic('play')}<span class="demo-t"><b>Demo</b><span class="demo-s"> · Vrij om alles te proberen: hier verandert niets in het echte systeem.</span></span><label class="demo-rol"><span>Rol</span><select id="demorolsel" aria-label="Rol in de demo">${DEMO.rollen.map(r=>`<option value="${esc(r.rol)}" ${r.rol===DEMO.rol?'selected':''}>${esc(r.rol)} · ${esc(r.naam)}</option>`).join('')}</select></label><button type="button" data-act="demo-menu" aria-haspopup="menu">Demo${ic('down')}</button>`;
+  document.querySelector('.main')?.prepend(bar);
+  document.addEventListener('change',async e=>{ const t=e.target; if(!t||t.id!=='demorolsel') return; const rol=t.value; if(rol===DEMO.rol) return; t.disabled=true;
+    await demoKlaar();
+    try{ sessionStorage.removeItem('rn-viewas'); }catch(_){ }
+    try{ const r=await OSB.api(DEMO.urls.rol,{method:'POST',body:{rol}}); location.href=r.url||'/'; }
+    catch(err){ t.disabled=false; t.value=DEMO.rol; if(err.message!=='sessie') toast(err.message||'Wisselen van rol lukte niet.','warn'); } });
+  document.addEventListener('click',async e=>{ const el=e.target.closest&&e.target.closest('[data-act]'); if(!el) return; const a=el.dataset.act;
+    if(a==='demo-menu'){ if($('#popmenu')&&$('#popmenu')._btn===el&&el.dataset.open==='1'){ el.dataset.open=''; closeMenus(); return; }
+      menuAt(el,`<button data-act="demo-refill">${ic('reset')}Demo opnieuw vullen</button>${DEMO.eigen?`<button data-act="demo-pw">${ic('lock')}Inlog voor iemand anders</button>`:''}<hr><button data-act="demo-leave">${ic('logout')}${DEMO.eigen?'Terug naar mijn eigen account':'Demo verlaten'}</button>`); el.dataset.open='1'; }
+    else if(a==='demo-refill'){ closeMenus(); modal('Demo opnieuw <em>vullen</em>','<p style="margin:0">Alles in de demo gaat terug naar de beginstand, met de datums van vandaag. Wat er in de demo is aangepast of toegevoegd, verdwijnt. Het echte systeem blijft zoals het is.</p>',`<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="demo-refill-ok">${ic('reset')}Opnieuw vullen</button>`); }
+    else if(a==='demo-refill-ok'){ el.disabled=true; await demoKlaar(); try{ await OSB.api(DEMO.urls.opnieuw,{method:'POST',body:{}}); location.href='/'; }catch(err){ el.disabled=false; if(err.message!=='sessie') toast(err.message||'Opnieuw vullen lukte niet.','warn'); } }
+    else if(a==='demo-pw'){ closeMenus(); try{ const r=await OSB.api(DEMO.urls.wachtwoord,{method:'POST',body:{}});
+        modal('Inlog voor de <em>demo</em>',`<p style="margin:0 0 12px">Hiermee kan iemand anders de demo bekijken, zonder toegang tot het echte systeem. Een eerder wachtwoord van de demo werkt nu niet meer.</p><div class="calcbox"><div class="row between"><span>Adres</span><b>${esc(r.url)}</b></div><div class="row between"><span>E-mailadres</span><b>${esc(r.mail)}</b></div><div class="row between"><span>Wachtwoord</span><b style="font-family:ui-monospace,Menlo,Consolas,monospace">${esc(r.wachtwoord)}</b></div></div><p class="muted" style="margin:12px 0 0">Het wachtwoord staat alleen nu in beeld.</p>`,`<button class="btn" data-act="demo-pw-copy" data-t="${esc(r.url+'\n'+r.mail+'\n'+r.wachtwoord)}">${ic('clip')}Kopiëren</button><button class="btn pri" data-act="mclose">Klaar</button>`); }
+      catch(err){ if(err.message!=='sessie') toast(err.message||'Een inlog maken lukte niet.','warn'); } }
+    else if(a==='demo-pw-copy'){ try{ await navigator.clipboard.writeText(el.dataset.t); toast('Gekopieerd'); }catch(_){ toast('Kopiëren lukte niet; selecteer de tekst zelf.','warn'); } }
+    else if(a==='demo-leave'){ closeMenus(); await demoKlaar(); try{ sessionStorage.removeItem('rn-viewas'); }catch(_){ } demoPost(DEMO.urls.verlaten); } });
+}
+/* de directie op het echte systeem: de demo openen vanuit het gebruikersmenu */
+if(DEMO&&DEMO.open&&!MK){
+  document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act]'); if(!el) return; const a=el.dataset.act;
+    if(a==='usermenu'){ const m=$('#popmenu'); if(m&&!m.querySelector('[data-act="demo-open"]')){ const hr=m.querySelector('hr'); const b=document.createElement('button'); b.dataset.act='demo-open'; b.innerHTML=ic('play')+'Demo-omgeving openen'; hr?m.insertBefore(b,hr):m.appendChild(b); menuPlace(); } }
+    else if(a==='demo-open'){ closeMenus(); demoKlaar().then(()=>demoPost(DEMO.open)); } });
+}
 /* ---------- Nova met echte AI: de vraag gaat naar de server, Claude kijkt in de echte gegevens en doet voorstellen.
    Een voorstel wordt pas uitgevoerd als iemand op Bevestigen drukt (of, bij "Veilige acties direct", voor interne acties). ---------- */
 const _novaAskLocal=novaAsk;
@@ -7896,5 +8008,5 @@ if(ME_ROL==='Onderaannemer'){ document.body.classList.add('os-partner'); for(con
 
 OSB.attach(()=>S);
 /* Bij openen: zonder adres, of met een scherm dat niet bij je rol hoort, begin je op je eigen startscherm. */
-try{ const home=ME_ROL==='Onderaannemer'&&!UI.viewAs&&(S.subs||[]).some(s=>s.id===ME)?'partner':homeOf(curRol()); if(location.pathname==='/'||!allowed(curRol(),routeKey(route()))) history.replaceState(null,'','/'+home); }catch(e){}
+try{ const home=ME_ROL==='Onderaannemer'&&!UI.viewAs&&(S.subs||[]).some(s=>s.id===ME)?'partner':homeOf(curRol()); if(location.pathname==='/'||!allowed(curRol(),routeKey(route()))) history.replaceState(null,'','/'+home+MK_Q); }catch(e){}
 render();

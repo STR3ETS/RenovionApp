@@ -35,6 +35,8 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'active' => 'boolean',
             'must_change_password' => 'boolean',
+            // een demo-account werkt alleen in de demo-omgeving (App\Os\Space), nooit op het echte systeem
+            'demo' => 'boolean',
         ];
     }
 

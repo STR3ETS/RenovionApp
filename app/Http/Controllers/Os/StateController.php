@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Os;
 use App\Http\Controllers\Controller;
 use App\Os\Factory;
 use App\Os\Layout;
+use App\Os\Space;
 use App\Os\StateStore;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,7 +50,7 @@ class StateController extends Controller
             return response()->json(['leader' => false]);
         }
 
-        $key = 'os-lease:automations';
+        $key = Space::key('os-lease:automations');
         $me = $request->session()->getId();
 
         if (Cache::add($key, $me, 90) || Cache::get($key) === $me) {
@@ -70,6 +71,21 @@ class StateController extends Controller
             'changes.*.0' => ['required', 'string', 'max:191'],
             'changes.*.1' => ['nullable', 'string'],
         ]);
+
+        // Meekijken met een klant is alleen kijken: niets opslaan, en de app zet alles terug zoals het op de server staat.
+        if ($request->attributes->has('meekijken')) {
+            $paths = array_map(fn ($change) => (string) $change[0], $data['changes']);
+            $pulled = $this->store->since($request->user(), (int) $data['since']);
+
+            return response()->json([
+                'rev' => $pulled['rev'],
+                'rows' => $pulled['rows'],
+                'rejected' => $paths,
+                'restore' => $this->store->current($request->user(), $paths),
+                'accounts' => [],
+                'readonly' => true,
+            ])->header('Cache-Control', 'no-store');
+        }
 
         $result = $this->store->apply($request->user(), $data['changes']);
         $pulled = $this->store->since($request->user(), (int) $data['since']);

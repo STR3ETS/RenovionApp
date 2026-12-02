@@ -84,6 +84,11 @@ final class People
      */
     public function reconcile(User $actor, array $accepted): array
     {
+        // De demo-omgeving heeft vaste demo-accounts (App\Os\Demo): wat daar met mensen gebeurt, maakt of wijzigt geen account en verstuurt geen mail.
+        if (Space::isDemo()) {
+            return [];
+        }
+
         $created = [];
 
         foreach ($accepted as $path => [, $value]) {
@@ -106,7 +111,7 @@ final class People
             if (! is_array($person)) {
                 // Persoon verwijderd (Teambeheer, alleen de directie): het account gaat helemaal weg, het werk blijft staan.
                 // Een partnerbedrijf dat verdwijnt, houdt een gesloten account.
-                $ids = User::query()->where('person_id', $personId)->pluck('id')->all();
+                $ids = User::query()->where('demo', false)->where('person_id', $personId)->pluck('id')->all();
                 $this->endSessions($ids);
                 if ($partner) {
                     User::query()->whereIn('id', $ids)->update(['active' => false]);
@@ -122,14 +127,16 @@ final class People
             }
 
             $mail = Str::lower(trim((string) ($person['mail'] ?? '')));
-            $account = User::query()->where('person_id', $personId)->first()
-                ?? ($mail !== '' ? User::query()->whereRaw('lower(email) = ?', [$mail])->first() : null);
+            // demo-accounts horen bij de demo-omgeving en doen hier niet mee
+            $account = User::query()->where('demo', false)->where('person_id', $personId)->first()
+                ?? ($mail !== '' ? User::query()->where('demo', false)->whereRaw('lower(email) = ?', [$mail])->first() : null);
 
             $active = ($person['status'] ?? 'actief') !== 'gedeactiveerd';
             $role = UserRole::fromLabel($person['sysrol'] ?? null);
 
             if (! $account) {
-                if ($mail === '' || ! filter_var($mail, FILTER_VALIDATE_EMAIL) || ! $active) {
+                if ($mail === '' || ! filter_var($mail, FILTER_VALIDATE_EMAIL) || ! $active
+                    || User::query()->whereRaw('lower(email) = ?', [$mail])->exists()) { // het adres van een demo-account
                     continue;
                 }
 

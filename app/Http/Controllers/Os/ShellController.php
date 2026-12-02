@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Os;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Os\Ai\Claude;
+use App\Os\Demo;
 use App\Os\Invites;
 use App\Os\People;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 /**
@@ -20,9 +22,18 @@ class ShellController extends Controller
     public function show(Request $request): View
     {
         $user = $request->user();
+        // Meekijken: $user is dan de klant, $door de medewerker die kijkt (zie de middleware Meekijken).
+        $door = $request->attributes->get('meekijken');
+        if ($door) {
+            Log::info('Meekijken met klant', ['door' => $door->id, 'klant' => $user->id, 'scherm' => $request->path()]);
+        }
 
         return view('os', [
             'boot' => [
+                'demo' => $this->demo($request, $door ?? $user),
+                // het account van de sessie: de app stuurt het met elke aanroep mee (middleware DemoSpace)
+                'sessie' => ($door ?? $user)->id,
+                'meekijken' => $door ? ['person' => $user->person_id, 'naam' => $user->name, 'door' => $door->name] : null,
                 'user' => [
                     'id' => $user->id,
                     'naam' => $user->name,
@@ -33,7 +44,7 @@ class ShellController extends Controller
                 'today' => now()->toDateString(),
                 'debug' => app()->isLocal(),
                 'ai' => Claude::enabled(),
-                'mail' => Invites::enabled(),
+                'mail' => Invites::enabled() && ! $user->demo, // in de demo gaat er nooit mail uit
                 'csrf' => csrf_token(),
                 'urls' => [
                     'state' => route('os.state'),
@@ -53,6 +64,33 @@ class ShellController extends Controller
                 ],
             ],
         ]);
+    }
+
+    /**
+     * Voor een demo-account: de rollen om tussen te wisselen en de ingangen
+     * van de demo. Voor de directie op het echte systeem: waar de demo opent.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function demo(Request $request, User $user): ?array
+    {
+        if (! $user->demo) {
+            return $user->role->isManagement() ? ['open' => route('demo.open')] : null;
+        }
+
+        return [
+            'rol' => $user->role->label(),
+            'rollen' => Demo::roles(),
+            'login' => Demo::login(),
+            // wie de demo vanuit zijn eigen account opende, kan terug en kan een inlog voor iemand anders maken
+            'eigen' => $request->session()->has('demo.terug'),
+            'urls' => [
+                'rol' => route('demo.role'),
+                'opnieuw' => route('demo.refill'),
+                'wachtwoord' => route('demo.password'),
+                'verlaten' => route('demo.leave'),
+            ],
+        ];
     }
 
     /** Het app-manifest, zodat Renovion Groep op het beginscherm kan. */
@@ -87,8 +125,11 @@ class ShellController extends Controller
     public function password(Request $request, string $person): JsonResponse
     {
         abort_unless($request->user()->role->isManagement(), 403);
+        if ($request->user()->demo) {
+            return response()->json(['message' => 'In de demo worden geen wachtwoorden gemaakt en geen mails verstuurd.'], 422);
+        }
 
-        $account = User::query()->where('person_id', $person)->first();
+        $account = User::query()->where('demo', false)->where('person_id', $person)->first();
         if (! $account) {
             return response()->json(['message' => 'Deze persoon heeft nog geen account. Vul een e-mailadres in en sla op; dan maakt het systeem er een.'], 404);
         }

@@ -52,6 +52,8 @@ return [
         'lead_intake_token' => env('LEAD_INTAKE_TOKEN'),
         'mail_name' => env('RENOVION_MAIL_NAME', 'Renovion Groep BV'),
         'reply_to' => env('RENOVION_REPLY_TO', 'info@renovion.nl'),
+        // Het adres waarmee je de demo-omgeving binnenkomt (php artisan os:demo); de andere demo-rollen krijgen demo-{rol}@.
+        'demo_login' => env('RENOVION_DEMO_LOGIN', 'demo@renovion.nl'),
     ],
 
     'anthropic' => [

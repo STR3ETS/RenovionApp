@@ -87,6 +87,7 @@ final class ClientScope
             $collection === 'extraUsers' => $key === $scope['person'] ? $value : null,
             $collection === 'emps' => Json::encode($this->employee($item)),
             $collection === 'kwal' => in_array($key, $scope['pids'], true) ? $value : null,
+            $collection === 'invoices' => in_array((string) Json::get($item, 'pid'), $scope['pids'], true) ? Json::encode($this->invoice($item)) : null,
             in_array($collection, self::BY_PROJECT, true) => in_array((string) Json::get($item, 'pid'), $scope['pids'], true) ? $value : null,
             default => null,
         };
@@ -190,6 +191,22 @@ final class ClientScope
         }
 
         return $old;
+    }
+
+    /**
+     * Een factuur zonder het interne correctielogboek: de klant ziet wel dat het
+     * een gecorrigeerde versie is en van welke datum de vorige was, niet wie het
+     * deed, waarom, of wat de oude bedragen waren.
+     */
+    private function invoice(mixed $i): mixed
+    {
+        if (! is_object($i) || empty($i->corr) || ! is_array($i->corr)) {
+            return $i;
+        }
+        $copy = clone $i;
+        $copy->corr = array_map(fn ($c) => (object) ['d' => $c->d ?? null, 'was' => (object) ['datum' => $c->was->datum ?? null]], $i->corr);
+
+        return $copy;
     }
 
     private function employee(mixed $e): object

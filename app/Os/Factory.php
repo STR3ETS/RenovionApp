@@ -25,7 +25,7 @@ final class Factory
         $state = self::state();
         $state->emps = [];
 
-        $users = User::query()->where('active', true)->orderBy('id')->get()->reject->isExternal()->values();
+        $users = User::query()->where('active', true)->where('demo', false)->orderBy('id')->get()->reject->isExternal()->values();
         $taken = [];
         foreach ($users as $user) {
             $employee = $this->employee($user, $taken);
@@ -37,9 +37,9 @@ final class Factory
         $now = now();
 
         DB::transaction(function () use ($rows, $now, $users, $state) {
-            DB::table('os_meta')->insertOrIgnore(['id' => 1, 'rev' => 0]);
-            $rev = (int) DB::table('os_meta')->where('id', 1)->lockForUpdate()->value('rev') + 1;
-            DB::table('os_meta')->where('id', 1)->update(['rev' => $rev]);
+            DB::table(Space::table('os_meta'))->insertOrIgnore(['id' => 1, 'rev' => 0]);
+            $rev = (int) DB::table(Space::table('os_meta'))->where('id', 1)->lockForUpdate()->value('rev') + 1;
+            DB::table(Space::table('os_meta'))->where('id', 1)->update(['rev' => $rev]);
 
             $insert = [];
             foreach ($rows as $path => $value) {
@@ -52,7 +52,7 @@ final class Factory
                 OsRow::query()->insert($chunk);
             }
 
-            DB::table('os_changes')->insert(['rev' => $rev, 'user_id' => null, 'paths' => json_encode(['#fabrieksstaat']), 'created_at' => $now]);
+            DB::table(Space::table('os_changes'))->insert(['rev' => $rev, 'user_id' => null, 'paths' => json_encode(['#fabrieksstaat']), 'created_at' => $now]);
 
             foreach ($users as $i => $user) {
                 $user->forceFill(['person_id' => $state->emps[$i]->id])->save();

@@ -116,6 +116,14 @@ a.os-file:hover{color:var(--orange-h);text-decoration-color:currentColor}
 /* Klantportaal: de klant heeft één scherm, dus geen zoekbalk en geen meldingenbel. Voor het team: wie toegang heeft; voor een klant met meer projecten: de keuze */
 .os-klant .top .search,.os-klant #notifbtn{display:none!important}
 .hub-acc{margin-top:4px;font-size:12.5px;color:var(--ink2)}
+/* Meekijken met een klant: een vaste balk boven de bovenbalk, zodat altijd duidelijk is dat dit het scherm van de klant is */
+.mk-bar{position:sticky;top:0;z-index:31;display:flex;align-items:center;gap:8px;height:calc(46px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));background:#F26A1B;color:#0D1A2E;font-size:13px;line-height:1.2}
+.mk-bar svg{width:17px;height:17px;flex:none}
+.mk-bar .mk-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk-bar button{all:unset;box-sizing:border-box;cursor:pointer;flex:none;padding:10px 16px;border-radius:999px;background:#0D1A2E;color:#fff;font-weight:700;font-size:12.5px}
+.mk-bar button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.os-mk .top{top:calc(46px + env(safe-area-inset-top,0px))}
+@media (max-width:700px){.mk-bar .mk-s{display:none}}
 .hub-pick{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
 .hub-pick select{width:auto;min-width:220px;max-width:100%}
 
@@ -409,3 +417,26 @@ form[data-zk="1"] .pt-only{display:none}
 @media (max-width:700px){.pon-acts .btn{flex:1 1 140px}.pdoc-g .in{width:132px}.pp .li .btn,.pp-in .li .btn{min-height:36px}}
 /* de stappen van het aanmelden op de telefoon: alleen de naam van de stap waar je bent */
 @media (max-width:700px){.pon .stp small{display:none}.pon .stp li.on small{display:block;white-space:nowrap;font-size:11px}}
+/* het uitklapmenu (gebruiker, + Nieuw) zweeft boven de pagina, ook boven de Nova-knop, en blijft binnen het scherm; de plek rekent menuPlace() in app.js uit */
+#popmenu{position:fixed;z-index:75;max-width:calc(100vw - 24px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+/* Demo-omgeving: een vaste balk boven de bovenbalk met de rolwissel, zodat altijd duidelijk is dat dit niet het echte systeem is */
+.demo-bar{position:sticky;top:0;z-index:32;display:flex;align-items:center;gap:10px;height:calc(42px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));background:#16335B;color:#fff;font-size:13px;line-height:1.2;border-bottom:2px solid #F26A1B}
+.demo-bar>svg{width:16px;height:16px;flex:none;color:#F26A1B}
+.demo-bar .demo-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.demo-bar .demo-s{opacity:.8}
+.demo-bar .demo-rol{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
+.demo-bar .demo-rol span{opacity:.8}
+.demo-bar select{appearance:auto;height:30px;max-width:230px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:#0D1A2E;color:#fff;font:inherit;font-weight:600;padding:0 8px}
+.demo-bar button{all:unset;box-sizing:border-box;cursor:pointer;flex:none;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 12px;border-radius:999px;background:#F26A1B;color:#0D1A2E;font-weight:700;font-size:12.5px}
+.demo-bar button svg{width:14px;height:14px}
+.demo-bar button:focus-visible,.demo-bar select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.os-demo .top{top:calc(42px + env(safe-area-inset-top,0px))}
+/* meekijken met een klant binnen de demo: de twee balken onder elkaar */
+.os-demo .mk-bar{top:calc(42px + env(safe-area-inset-top,0px));height:42px;padding-top:0}
+.os-demo.os-mk .top{top:calc(84px + env(safe-area-inset-top,0px))}
+@media (max-width:900px){.demo-bar .demo-s{display:none}}
+@media (max-width:520px){.demo-bar{gap:8px}.demo-bar .demo-rol span{display:none}.demo-bar select{max-width:150px}.demo-bar button{padding:0 10px}}
+
+/* Fasebalk: een stap die een opdracht zonder offerte nooit doorliep (klus, direct gefactureerd) */
+.step.done.skip .o{background:var(--card);border-style:dashed;border-color:var(--orange-line,var(--orange));color:var(--muted)}
+.step.done.skip span:last-child{color:var(--muted)}

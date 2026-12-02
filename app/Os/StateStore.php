@@ -24,7 +24,7 @@ final class StateStore
 
     public function rev(): int
     {
-        return (int) DB::table('os_meta')->where('id', 1)->value('rev');
+        return (int) DB::table(Space::table('os_meta'))->where('id', 1)->value('rev');
     }
 
     /** Leeg systeem? Dan eerst de fabrieksstaat inlezen (één keer, ook als twee schermen tegelijk starten). */
@@ -34,9 +34,10 @@ final class StateStore
             return;
         }
 
-        Cache::lock('os-install', 30)->block(30, function () {
+        Cache::lock(Space::key('os-install'), 30)->block(30, function () {
             if (! OsRow::query()->exists()) {
-                app(Factory::class)->install();
+                // De demo begint gevuld met demodata, het echte systeem leeg.
+                Space::isDemo() ? app(Demo::class)->fill() : app(Factory::class)->install();
             }
         });
     }
@@ -122,9 +123,9 @@ final class StateStore
         }
 
         $rev = DB::transaction(function () use ($user, $accepted) {
-            DB::table('os_meta')->insertOrIgnore(['id' => 1, 'rev' => 0]);
-            $rev = (int) DB::table('os_meta')->where('id', 1)->lockForUpdate()->value('rev') + 1;
-            DB::table('os_meta')->where('id', 1)->update(['rev' => $rev]);
+            DB::table(Space::table('os_meta'))->insertOrIgnore(['id' => 1, 'rev' => 0]);
+            $rev = (int) DB::table(Space::table('os_meta'))->where('id', 1)->lockForUpdate()->value('rev') + 1;
+            DB::table(Space::table('os_meta'))->where('id', 1)->update(['rev' => $rev]);
 
             $now = now();
             $rows = [];
@@ -143,7 +144,7 @@ final class StateStore
                 OsRow::query()->upsert($chunk, ['path'], ['collection', 'value', 'rev', 'updated_by', 'updated_at']);
             }
 
-            DB::table('os_changes')->insert([
+            DB::table(Space::table('os_changes'))->insert([
                 'rev' => $rev,
                 'user_id' => $user->id,
                 'paths' => json_encode(array_keys($accepted), JSON_UNESCAPED_UNICODE),

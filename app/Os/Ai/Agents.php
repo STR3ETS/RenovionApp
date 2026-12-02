@@ -5,6 +5,7 @@ namespace App\Os\Ai;
 use App\Enums\UserRole;
 use App\Models\OsRow;
 use App\Models\User;
+use App\Os\Space;
 use App\Os\StateStore;
 use Illuminate\Support\Facades\DB;
 
@@ -72,7 +73,7 @@ final class Agents
             return [];
         }
 
-        $done = DB::table('os_agent_runs')->pluck('signal_key')->flip();
+        $done = DB::table(Space::table('os_agent_runs'))->pluck('signal_key')->flip();
         $out = [];
         foreach ((new Signals($state, $today))->all() as $signal) {
             if (count($out) >= ($limit ?? self::MAX_PER_ROUND)) {
@@ -168,7 +169,7 @@ final class Agents
         }
 
         $this->write($system, $rows);
-        DB::table('os_agent_runs')->insert([
+        DB::table(Space::table('os_agent_runs'))->insert([
             'signal_key' => mb_substr($signal['key'], 0, 191), 'agent' => $signal['agent'], 'skill' => $signal['skill'], 'project_id' => $signal['pid'],
             'run_id' => $runId, 'uitkomst' => $approvals ? 'wacht op goedkeuring' : ($executed ? 'uitgevoerd' : 'afgerond'), 'kosten' => $result['kosten'],
             'created_at' => now(), 'updated_at' => now(),
