@@ -589,11 +589,11 @@ class OsStateTest extends TestCase
         $partner = $this->partner($admin);
         $this->assertSame('Piet Jansen', $partner->name, 'het account heet naar de contactpersoon');
 
-        // tijdens het aanmelden: eigen gegevens en tarief, maar niet zelf het keurmerk
+        // tijdens het aanmelden: eigen gegevens, maar niet zelf het tarief of het keurmerk
         $sub = $this->row('subs/s1');
         $this->sync($partner, [['subs/s1', json_encode([...$sub, 'kvk' => '12345678', 'tarief' => 58, 'keurmerk' => 'goedgekeurd', 'rating' => 5, 'inv' => ['d' => '2026-11-27', 'stap' => 3, 'done' => false]])]]);
         $this->assertSame('12345678', $this->row('subs/s1')['kvk']);
-        $this->assertSame(58, $this->row('subs/s1')['tarief']);
+        $this->assertSame(0, $this->row('subs/s1')['tarief'], 'het tarief bepaalt Renovion');
         $this->assertSame('nieuw', $this->row('subs/s1')['keurmerk']);
         $this->assertArrayNotHasKey('rating', $this->row('subs/s1'));
 
@@ -602,10 +602,10 @@ class OsStateTest extends TestCase
         $this->sync($partner, [['subs/s1', json_encode([...$sub, 'keurmerk' => 'beoordeling', 'inv' => ['d' => '2026-11-27', 'stap' => 6, 'done' => true]])]]);
         $this->assertSame('beoordeling', $this->row('subs/s1')['keurmerk']);
 
-        // daarna ligt het tarief vast en beslist Renovion over het keurmerk
+        // daarna beslist Renovion over tarief en keurmerk
         $sub = $this->row('subs/s1');
         $this->sync($partner, [['subs/s1', json_encode([...$sub, 'tarief' => 95, 'keurmerk' => 'goedgekeurd'])]]);
-        $this->assertSame(58, $this->row('subs/s1')['tarief']);
+        $this->assertSame(0, $this->row('subs/s1')['tarief']);
         $this->assertSame('beoordeling', $this->row('subs/s1')['keurmerk']);
     }
 

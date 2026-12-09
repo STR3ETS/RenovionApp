@@ -147,14 +147,11 @@ final class PartnerScope
                 if ($key !== $scope['sid'] || ! is_object($prev) || ! is_object($item)) {
                     return false;
                 }
-                // Tijdens het aanmelden (keurmerk "nieuw") geeft de partner zelf zijn tarief op en rondt hij de
-                // aanmelding af: dan gaat het dossier naar "in beoordeling". Daarna beslist Renovion.
+                // Tijdens het aanmelden (keurmerk "nieuw") rondt de partner de aanmelding af: dan gaat het dossier
+                // naar "in beoordeling". Het tarief bepaalt altijd Renovion, ook tijdens het aanmelden.
                 $onboarding = ($prev->keurmerk ?? null) === 'nieuw';
                 $done = $onboarding && ($item->keurmerk ?? null) === 'beoordeling' && Json::get($item, 'inv.done') === true;
                 foreach (self::SUB_LOCKED as $field) {
-                    if ($onboarding && $field === 'tarief' && is_numeric($item->tarief ?? null)) {
-                        continue;
-                    }
                     if (property_exists($prev, $field)) {
                         $item->{$field} = $prev->{$field};
                     } else {
