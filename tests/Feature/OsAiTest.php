@@ -129,6 +129,38 @@ class OsAiTest extends TestCase
         $this->actions()->check([['type' => 'begrotingsregel_verwijderen', 'project_id' => 'PD-1', 'regel_id' => 'l1']]);
     }
 
+    public function test_nova_zet_een_hele_begroting_neer_uit_een_geplakt_document(): void
+    {
+        $hoofdstukken = [
+            ['code' => '1', 'naam' => 'Sloop', 'regels' => [['omschrijving' => 'Slopen badkamer', 'hoeveelheid' => 1, 'eenheid' => 'post', 'uren_per_eenheid' => 16], ['omschrijving' => '']]],
+            ['code' => '2', 'naam' => 'Tegelwerk', 'regels' => [['omschrijving' => 'Wandtegels', 'hoeveelheid' => 24, 'eenheid' => 'm²', 'uren_per_eenheid' => 1.1, 'materiaal_per_eenheid' => 38.5]]],
+            ['naam' => 'Leeg', 'regels' => []],
+        ];
+        $lines = $this->actions()->check([['type' => 'begroting_vervangen', 'project_id' => 'PD-1', 'hoofdstukken' => $hoofdstukken]]);
+        $this->assertStringContainsString('2 hoofdstukken en 2 regels', $lines[0]);
+
+        $this->actions()->execute($this->admin, [['type' => 'begroting_vervangen', 'project_id' => 'PD-1', 'hoofdstukken' => $hoofdstukken, 'tekst' => 'Offerte Opulix']]);
+        $p = $this->row('projects/PD-1');
+        $this->assertSame(['Sloop', 'Tegelwerk'], array_column($p['begroting']['chapters'], 'name'));
+        $this->assertSame(38.5, $p['begroting']['chapters'][1]['pars'][0]['lines'][0]['m']);
+        $this->assertSame('Tegels verwijderen', $p['begrotingArchief'][0]['begroting']['chapters'][0]['pars'][0]['lines'][0]['d']);
+
+        // zonder begroting maakt Nova er een, met een lopend nummer
+        $this->rows(['projects/PD-2' => ['id' => 'PD-2', 'naam' => 'Stucwerk Jansen', 'clientId' => 'c1', 'phase' => 0, 'activity' => [], 'begroting' => null], 'projects/#order' => ['PD-1', 'PD-2']]);
+        $this->actions()->execute($this->admin, [['type' => 'begroting_vervangen', 'project_id' => 'PD-2', 'hoofdstukken' => $hoofdstukken]]);
+        $p2 = $this->row('projects/PD-2');
+        $this->assertMatchesRegularExpression('/^BEG-\d{4}-\d{4}$/', $p2['begroting']['nr']);
+        $this->assertSame(2, $p2['phase']);
+        $this->assertSame([8, 7], array_column($p2['begroting']['staart'], 'pct'));
+    }
+
+    public function test_nova_neemt_een_lang_geplakt_document_aan(): void
+    {
+        config(['services.anthropic.key' => null]);
+        $lang = str_repeat('Wandtegels 30x60 leveren en plaatsen, 24 m². ', 300);
+        $this->actingAs($this->admin)->postJson('/os/nova', ['vraag' => $lang, 'geschiedenis' => [['r' => 'u', 't' => $lang]]])->assertStatus(503);
+    }
+
     public function test_een_getekende_offerte_zet_de_begroting_vast_voor_nova(): void
     {
         $this->rows(['projects/PD-1' => array_merge($this->row('projects/PD-1'), ['offerte' => ['nr' => 'REN-1', 'status' => 'geaccepteerd']])]);

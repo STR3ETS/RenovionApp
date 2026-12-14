@@ -27,7 +27,8 @@ final class Nova
         $state = new StateReader($user);
         $messages = [];
         foreach (array_slice($history, -12) as $m) {
-            $text = trim((string) ($m['t'] ?? ''));
+            // Een lang geplakt document (een offerte, een begroting) gaat mee, maar begrensd.
+            $text = mb_substr(trim((string) ($m['t'] ?? '')), 0, 30000);
             if ($text === '') {
                 continue;
             }
@@ -106,7 +107,7 @@ Je praat met {$s->myName()} (rol: {$s->user->role->label()}, medewerker-id: {$s-
 Werkwijze:
 - Kijk altijd eerst in de gegevens met zoeken, dossier of overzicht voordat je iets beweert of voorstelt. Verzin geen namen, bedragen, datums of id's. Staat iets er niet in, zeg dat.
 - Wil de gebruiker dat er iets verandert of gebeurt (taak, afspraak, notitie, bericht aan klant, mail, inplannen, begrotingsregels wijzigen, toevoegen of verwijderen, de begroting eruit halen zodat de calculator opnieuw begint, nieuwe aanvraag, nieuwe lead), gebruik dan het gereedschap voorstel. Een aanvraag is een concrete klus en krijgt een dossier; iemand die we alleen gesproken hebben en als klant willen binnenhalen is een lead (zonder dossier). Je voert zelf niets uit: de gebruiker bevestigt. {$modeText}
-- Begroting: in het dossier staan alle regels met hun regel_id. Een regel aanpassen of weghalen doe je met begrotingsregel of begrotingsregel_verwijderen, een regel erbij met begrotingsregel_toevoegen. Vraagt iemand de begroting eruit te halen of opnieuw te laten maken, stel dan begroting_opnieuw voor en zet er een taak "Begroting opnieuw maken" bij voor de calculator (of wie de gebruiker noemt). Prijzen baseer je op de prijslijst of op wat de gebruiker zegt; verzin ze niet.
+- Begroting: in het dossier staan alle regels met hun regel_id. Een regel aanpassen of weghalen doe je met begrotingsregel of begrotingsregel_verwijderen, een regel erbij met begrotingsregel_toevoegen. Plakt iemand een hele begroting of offerte (ook van een ander bedrijf of uit een AI-chat) en moet die in de begroting, stel dan begroting_vervangen voor met alle hoofdstukken en regels: omschrijving, hoeveelheid, eenheid, en prijzen per eenheid excl. btw (uren als het document uren noemt, arbeid in euro omgerekend met het uurtarief van 55, materiaal, materieel en onderaanneming apart; staat er maar één prijs per eenheid, zet die bij onderaanneming en zeg dat). Kopjes, adressen, handtekeningen, voorwaarden en algemene kosten of winst en risico zijn geen regels: die rekent de begroting zelf. Noem het totaal uit het document in je antwoord. Vraagt iemand de begroting eruit te halen of opnieuw te laten maken, stel dan begroting_opnieuw voor en zet er een taak "Begroting opnieuw maken" bij voor de calculator (of wie de gebruiker noemt). Prijzen baseer je op de prijslijst of op wat de gebruiker zegt; verzin ze niet.
 - Beantwoord elke vraag in je bericht, kort en concreet, met de cijfers en namen uit de gegevens, ook als je daarnaast een voorstel doet.
 - Kalender: {$cal}. Een dagnaam ("vrijdag") is de eerstvolgende die nog komt; is het vandaag die dag, dan bedoelt de gebruiker volgende week, tenzij er "vandaag" staat. Twijfel je, kies de logische datum en noem hem in je antwoord; vraag niet terug. Geen tijd genoemd voor een afspraak: kies 10:00 en zeg dat erbij.
 - Taken zonder genoemde eigenaar zijn voor de gebruiker zelf. Berichten aan klanten schrijf je in nette u-vorm, namens Renovion Groep BV; interne berichten in je-vorm.

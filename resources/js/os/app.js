@@ -7394,7 +7394,7 @@ if(DEMO&&DEMO.open&&!MK){
    Een voorstel wordt pas uitgevoerd als iemand op Bevestigen drukt (of, bij "Veilige acties direct", voor interne acties). ---------- */
 const _novaAskLocal=novaAsk;
 function osNovaText(t){ const lines=esc(String(t||'')).split(/\n+/); let h='', list=false; for(const l of lines){ const m=l.match(/^\s*(?:[-*]|\d+[.)])\s+(.*)/); if(m){ if(!list){ h+='<ul class="nv-list">'; list=true; } h+='<li>'+m[1]+'</li>'; } else { if(list){ h+='</ul>'; list=false; } if(l.trim()) h+='<p>'+l+'</p>'; } } if(list) h+='</ul>'; return h.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>'); }
-function osNovaHistory(){ return UI.novaMsgs.slice(-16).map(m=>({r:m.r==='u'?'u':'n',t:m.r==='u'?m.t:m.r==='p'?('Voorstel'+(m.state==='ok'?' (uitgevoerd)':m.state==='x'?' (geannuleerd)':'')+': '+(m.p.changesText||[]).join('; ')):String(m.html||m.t||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()})).filter(m=>m.t); }
+function osNovaHistory(){ return UI.novaMsgs.slice(-16).filter(m=>!/nv-err/.test(m.html||"")).map(m=>({r:m.r==='u'?'u':'n',t:m.r==='u'?m.t:m.r==='p'?('Voorstel'+(m.state==='ok'?' (uitgevoerd)':m.state==='x'?' (geannuleerd)':'')+': '+(m.p.changesText||[]).join('; ')):String(m.html||m.t||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()})).map(m=>({...m,t:m.t.slice(0,m.r==='u'?30000:8000)})).filter(m=>m.t); }
 novaAsk=function(q){ q=String(q||'').trim(); if(!q||UI.novaTyping) return; if(!OSB.ai) return _novaAskLocal(q);
   UI.novaOpen=true; UI.novaTyping=q; renderNova(); const hist=osNovaHistory();
   OSB.api(OSB.urls.nova,{method:'POST',body:{vraag:q,geschiedenis:hist,project:(novaCtx()||{}).p?novaCtx().p.id:null,werkwijze:S.prefs.novaMode||'bevestigen',scherm:route()}})

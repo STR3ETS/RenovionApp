@@ -24,10 +24,10 @@ class AiController extends Controller
     {
         abort_if($request->user()->isExternal(), 403);
         $data = $request->validate([
-            'vraag' => ['required', 'string', 'max:4000'],
+            'vraag' => ['required', 'string', 'max:60000'],
             'geschiedenis' => ['array', 'max:40'],
             'geschiedenis.*.r' => ['string'],
-            'geschiedenis.*.t' => ['nullable', 'string', 'max:6000'],
+            'geschiedenis.*.t' => ['nullable', 'string'],
             'project' => ['nullable', 'string', 'max:40'],
             'werkwijze' => ['nullable', 'in:advies,bevestigen,auto'],
             'scherm' => ['nullable', 'string', 'max:80'],

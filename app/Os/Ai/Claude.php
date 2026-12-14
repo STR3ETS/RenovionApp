@@ -51,7 +51,7 @@ final class Claude
         for ($i = 0; $i < $maxSteps; $i++) {
             $params = [
                 'model' => $model,
-                'maxTokens' => 8000,
+                'maxTokens' => 16000,
                 'system' => [['type' => 'text', 'text' => $system, 'cacheControl' => ['type' => 'ephemeral']]],
                 'messages' => $messages,
                 'tools' => $tools,
