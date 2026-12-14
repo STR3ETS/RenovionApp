@@ -65,6 +65,7 @@ class ShellController extends Controller
                     'aiBlock' => route('os.ai.block'),
                     'aiOffer' => route('os.ai.offer'),
                     'aiReceipt' => route('os.ai.receipt'),
+                    'aiBudget' => route('os.ai.budget'),
                 ],
             ],
         ]);

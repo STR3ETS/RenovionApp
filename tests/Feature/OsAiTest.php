@@ -309,5 +309,10 @@ class OsAiTest extends TestCase
         $this->actingAs($this->admin)->postJson('/os/nova/blok', ['project' => 'PD-1', 'modus' => 'netjes', 'tekst' => 'Beste klant'])->assertStatus(503);
         $this->actingAs($this->admin)->postJson('/os/nova/offerte', ['project' => 'PD-1', 'modus' => 'scan', 'blokken' => $blokken])->assertStatus(503);
         $this->actingAs($this->admin)->postJson('/os/nova/bon', ['project' => 'PD-1', 'type' => 'image/png', 'data' => 'eA=='])->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'ANTHROPIC_API_KEY'));
+
+        // begroting inlezen uit een pdf of tekst
+        $this->actingAs($partner)->postJson('/os/nova/begroting', ['project' => 'PD-1', 'tekst' => 'Tegelwerk 24 m²'])->assertForbidden();
+        $this->actingAs($this->admin)->postJson('/os/nova/begroting', ['project' => 'PD-1'])->assertUnprocessable();
+        $this->actingAs($this->admin)->postJson('/os/nova/begroting', ['project' => 'PD-1', 'tekst' => 'Tegelwerk 24 m²'])->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'ANTHROPIC_API_KEY'));
     }
 }

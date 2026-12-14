@@ -9913,6 +9913,13 @@ if(ME_ROL==='Onderaannemer'){ document.body.classList.add('os-partner'); for(con
   window.__osBeg.put=function(...a){ const r=_put.apply(this,a); UI.begSeen=bj(); return r; };
   const _rem=OSB.hooks.remote; OSB.hooks.remote=function(...a){ if(route().startsWith('begroting-')&&UI.begPid&&UI.begSeen!=null&&bj()!==UI.begSeen){ UI.begReload=true; UI.begSeen=null; } return _rem.apply(this,a); }; }
 
+/* Importeren met Nova in de begrotingstool (script onderaan begtool.html): pdf, foto of tekst naar regels. */
+window.__osBeg.aiRead=async function({text,file}){ const p=proj(UI.begPid); if(!p) throw new Error('Geen dossier gevonden.');
+  const body={project:p.id,tekst:String(text||'').slice(0,60000)};
+  if(file){ if(file.type==='application/pdf'){ Object.assign(body,await osFileB64(file)); } else { const src=await downscale(file,2000); if(!src) throw new Error('Deze foto kan niet worden gelezen.'); Object.assign(body,{type:'image/jpeg',data:String(src).split(',')[1]}); } }
+  try{ const r=await osAi('aiBudget',body); addActivity(p,`Begroting ingelezen door Nova uit ${file?file.name:'geplakte tekst'}`,'vio'); save(); return r; }
+  catch(e){ throw new Error((e&&e.message)||'Nova kon de begroting nu niet inlezen.'); } };
+
 /* Nieuwe begroting: naast "vanuit sjabloon" een lege begroting (zelfde nummer, meta en staart, geen hoofdstukken);
    in de tool begin je met "Hoofdstuk toevoegen". Overal waar de sjabloonknop staat, komt deze ernaast. */
 function mkBegrotingLeeg(p){ mkBegroting(p); const b=p.begroting; b.chapters=[]; delete b.preset;

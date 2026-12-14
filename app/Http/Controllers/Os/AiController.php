@@ -182,6 +182,24 @@ class AiController extends Controller
         return $this->assist(fn () => $assist->receipt($request->user(), $data['project'], $data['type'], $data['data']));
     }
 
+    /** Nova zet een begroting of offerte (pdf, foto of tekst) om naar regels voor de begrotingstool. */
+    public function budget(Request $request, Assist $assist): JsonResponse
+    {
+        abort_if($request->user()->isExternal(), 403);
+        $data = $request->validate([
+            'project' => ['required', 'string', 'max:40'],
+            'tekst' => ['nullable', 'string', 'max:60000'],
+            'type' => ['nullable', 'string', 'max:40'],
+            'data' => ['nullable', 'string', 'max:24000000'],
+        ]);
+        if (trim((string) ($data['tekst'] ?? '')) === '' && empty($data['data'])) {
+            return response()->json(['message' => 'Kies een pdf of foto, of plak de tekst van de begroting.'], 422);
+        }
+        @set_time_limit(240);
+
+        return $this->assist(fn () => $assist->budget($request->user(), $data['project'], trim((string) ($data['tekst'] ?? '')), $data['type'] ?? null, $data['data'] ?? null));
+    }
+
     private function assist(\Closure $run): JsonResponse
     {
         try {

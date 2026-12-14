@@ -177,6 +177,57 @@ final class Assist
         );
     }
 
+    /**
+     * Een begroting of offerte (pdf, foto of geplakte tekst) omzetten naar hoofdstukken en regels
+     * in de vorm van de begrotingstool. De app zet het resultaat pas in de begroting als de gebruiker
+     * op Importeren drukt, en het is terug te draaien.
+     *
+     * @return array<string, mixed>
+     */
+    public function budget(User $user, string $projectId, string $text, ?string $mediaType, ?string $base64): array
+    {
+        $p = $this->project($user, $projectId);
+        $rate = (float) ($p['begroting']['rate'] ?? 55);
+        $content = [];
+        if ($base64) {
+            if (! in_array($mediaType, ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'], true)) {
+                throw new AiUnavailable('Dit bestand kan niet worden gelezen. Gebruik een pdf, een foto of plak de tekst.');
+            }
+            $content[] = $mediaType === 'application/pdf'
+                ? ['type' => 'document', 'source' => ['type' => 'base64', 'mediaType' => 'application/pdf', 'data' => $base64]]
+                : ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => $mediaType, 'data' => $base64]];
+        }
+        $content[] = ['type' => 'text', 'text' => "Project: {$p['naam']} ({$p['type']})\nUurtarief in onze begroting: € ".number_format($rate, 2, ',', '.')
+            .($text !== '' ? "\n\nTekst van het document:\n".$text : '')."\n\nZet dit document om naar een begroting."];
+
+        $n = ['type' => 'number'];
+        $line = ['type' => 'object', 'properties' => [
+            'omschrijving' => ['type' => 'string'], 'hoeveelheid' => $n, 'eenheid' => ['type' => 'string', 'description' => 'm², m1, st, post, uur, ...'],
+            'uren_per_eenheid' => $n, 'materiaal_per_eenheid' => $n, 'materieel_per_eenheid' => $n, 'onderaanneming_per_eenheid' => $n,
+            'vast_bedrag' => $n + ['description' => 'Bedrag dat los van de hoeveelheid bij de regel komt; meestal 0'],
+        ], 'required' => ['omschrijving', 'hoeveelheid', 'eenheid', 'uren_per_eenheid', 'materiaal_per_eenheid', 'materieel_per_eenheid', 'onderaanneming_per_eenheid', 'vast_bedrag'], 'additionalProperties' => false];
+        $schema = ['type' => 'object', 'properties' => [
+            'hoofdstukken' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                'code' => ['type' => 'string', 'description' => 'Nummer uit het document, anders 10, 20, 30 ...'], 'naam' => ['type' => 'string'],
+                'regels' => ['type' => 'array', 'items' => $line],
+            ], 'required' => ['code', 'naam', 'regels'], 'additionalProperties' => false]],
+            'opties' => ['type' => 'array', 'description' => 'Keuzes voor de klant (ja/nee, meerwerkopties) die niet in het totaal zitten', 'items' => ['type' => 'object', 'properties' => [
+                'omschrijving' => ['type' => 'string'], 'toelichting' => ['type' => 'string'], 'hoeveelheid' => $n, 'eenheid' => ['type' => 'string'], 'prijs' => $n + ['description' => 'Prijs per eenheid excl. btw, 0 als onbekend'],
+            ], 'required' => ['omschrijving', 'toelichting', 'hoeveelheid', 'eenheid', 'prijs'], 'additionalProperties' => false]],
+            'totaal_excl' => ['type' => ['number', 'null'], 'description' => 'Totaal excl. btw zoals het in het document staat'],
+            'opmerkingen' => ['type' => 'string', 'description' => 'Kort, in gewone woorden zonder veldnamen: wat onzeker was en hoe je prijzen hebt verdeeld (bijv. "één prijs per m² staat als onderaanneming")'],
+        ], 'required' => ['hoofdstukken', 'opties', 'totaal_excl', 'opmerkingen'], 'additionalProperties' => false];
+
+        return $this->ask(
+            self::STYLE.' Je zet een begroting of offerte (ook van een ander bedrijf, of gemaakt met een AI-chat) om naar onze begrotingstool. '
+            .'Neem elke post over met omschrijving, hoeveelheid en eenheid, in de hoofdstukken van het document. Kopjes, adressen, handtekeningblokken, voorwaarden en betaaltermijnen zijn geen regels. '
+            .'Prijzen per eenheid, excl. btw: noemt het document uren, dan uren_per_eenheid (uren per eenheid, niet in euro); arbeid alleen in euro reken je om met ons uurtarief; materiaal, materieel (huur) en onderaanneming apart als het document dat splitst. '
+            .'Staat er alleen één prijs per eenheid of een totaalbedrag per post, zet die prijs per eenheid dan in onderaanneming_per_eenheid (bij een totaal: hoeveelheid 1, eenheid post) en zeg dat in opmerkingen. '
+            .'Algemene kosten, winst en risico of opslagen in het document neem je niet als regel over; die rekent onze begroting zelf. Verzin geen posten of prijzen. In opmerkingen schrijf je gewone woorden (uren, materiaal, onderaanneming), geen veldnamen.',
+            $content, $schema, 16000,
+        );
+    }
+
     private function project(User $user, string $projectId): array
     {
         if (! Claude::enabled()) {

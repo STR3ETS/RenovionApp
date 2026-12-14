@@ -2571,7 +2571,7 @@ renderAll();
 updateShareUi();
 if(!(window.parent!==window&&window.parent.__osBeg))initShared();else{shareMode='local';updateShareUi();}
 applyKlant();initRole();updateNoteBadge();
-window.__renovion={calcAll:()=>calcAll()};window.__begApi={get model(){return model},findPar:findPar,refresh:refresh,save:save,uid:uid,toast:toast,render:function(){return renderChapters()}};{const __rc=renderChapters;renderChapters=function(){const r=__rc.apply(this,arguments);try{window.__begAfter&&window.__begAfter()}catch(e){}return r}}
+window.__renovion={calcAll:()=>calcAll()};window.__begApi={get model(){return model},findPar:findPar,refresh:refresh,save:save,uid:uid,toast:toast,render:function(){return renderChapters()},renderAll:function(){return renderAll()},calc:function(){return calcAll()},closeModal:function(){return closeModal()}};{const __rc=renderChapters;renderChapters=function(){const r=__rc.apply(this,arguments);try{window.__begAfter&&window.__begAfter()}catch(e){}return r}}
 })();
 </script>
 <!-- Ingebouwde documenten in Renovion-huisstijl (Word, base64) -->
@@ -2653,5 +2653,48 @@ document.addEventListener('keydown',e=>{ const t=e.target; if(!t.matches) return
 document.addEventListener('click',e=>{ const a=e.target.closest&&e.target.closest('.qa-add,.qa-x'); if(!a) return; e.stopImmediatePropagation(); const w=a.closest('.qa'); a.classList.contains('qa-add')?addPicked(w):reset(w); },true);
 addEventListener('scroll',e=>{ if(pop&&!pop.hidden&&!pop.contains(e.target)) place(); },true); addEventListener('resize',place);
 decorate();
+})();
+</script>
+<script>/* Renovion Groep · Importeren met Nova: een begroting of offerte als pdf, foto of geplakte tekst wordt omgezet naar
+   hoofdstukken en regels (Assist::budget op de server). Een .json-export gaat zoals altijd via de tool zelf. */
+(()=>{ const OS=window.parent&&window.parent!==window&&window.parent.__osBeg; const A=window.__begApi; if(!OS||!OS.aiRead||!A) return;
+const $=s=>document.querySelector(s); const F=n=>new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format(n||0);
+let file=null;
+function decorate(){ const box=$('#m-imp'); if(!box||box.dataset.nova) return; box.dataset.nova='1';
+  const p=box.querySelector('p'); if(p) p.textContent='Kies een begroting of offerte als pdf of foto, of plak de tekst: Nova zet hem om in hoofdstukken en regels. Een eerder geëxporteerd .json-bestand kan ook. De regels van de huidige begroting worden vervangen (terug te zetten).';
+  const f=$('#impFile'); if(f) f.accept='.json,application/json,.pdf,application/pdf,image/*,.txt,text/plain';
+  const t=$('#impText'); if(t) t.placeholder='Plak hier de tekst van de begroting of offerte, of de gekopieerde begrotingsgegevens'; }
+decorate(); new MutationObserver(decorate).observe(document.body,{childList:true,subtree:true});
+const isJson=s=>{ s=String(s||'').trim(); if(!/^[{[]/.test(s)) return false; try{ JSON.parse(s); return true; }catch(e){ return false; } };
+addEventListener('change',e=>{ const el=e.target; if(!el||el.id!=='impFile'||!el.files||!el.files[0]) return; const f=el.files[0];
+  if(/json$/i.test(f.type)||/\.json$/i.test(f.name)){ file=null; return; }
+  e.stopImmediatePropagation(); const m=$('#impMsg'); m.className='msg';
+  if(/^text\//.test(f.type)||/\.txt$/i.test(f.name)){ file=null; const r=new FileReader(); r.onload=()=>{ $('#impText').value=r.result; m.textContent='Tekst geladen. Klik op Importeren, dan zet Nova hem om.'; }; r.readAsText(f); return; }
+  if(!/^(application\/pdf|image\/)/.test(f.type)){ file=null; m.className='msg err'; m.textContent='Dit bestand kan niet worden gelezen. Kies een pdf, een foto, een .txt of een .json-export.'; return; }
+  if(f.size>9*1024*1024){ file=null; m.className='msg err'; m.textContent='Dit bestand is te groot (meer dan 9 MB). Maak de pdf kleiner of plak de tekst.'; return; }
+  file=f; m.textContent=`${f.name} gekozen. Klik op Importeren, dan leest Nova hem in.`; },true);
+addEventListener('click',async e=>{ const b=e.target.closest&&e.target.closest('[data-act="do-import"]'); if(!b) return; const txt=$('#impText').value;
+  if(!file&&(!txt.trim()||isJson(txt))) return; /* leeg of een .json-export: de tool doet het zelf */
+  e.stopImmediatePropagation(); e.preventDefault(); if(b.disabled) return;
+  const m=$('#impMsg'); m.className='msg'; m.textContent='Nova leest de begroting in… Bij een grote pdf kan dit een minuut duren.'; b.disabled=true;
+  try{
+    const r=await OS.aiRead({text:file?'':txt,file});
+    const M=A.model, uid=A.uid; const prev=JSON.parse(JSON.stringify({chapters:M.chapters,options:M.options}));
+    const N=v=>Math.max(0,+v||0);
+    const chs=(r.hoofdstukken||[]).filter(h=>(h.regels||[]).length).map((h,i)=>({id:uid(),code:String(h.code||'').trim()||String((i+1)*10),name:String(h.naam||'Hoofdstuk').trim(),open:true,
+      pars:[{id:uid(),code:'.01',name:'Algemeen',lines:h.regels.map(l=>({id:uid(),t:'line',d:String(l.omschrijving||'').trim(),q:N(l.hoeveelheid),u:String(l.eenheid||'').trim(),n:N(l.uren_per_eenheid),m:N(l.materiaal_per_eenheid),e:N(l.materieel_per_eenheid),o:N(l.onderaanneming_per_eenheid),v:N(l.vast_bedrag),r:null}))}]}));
+    if(!chs.length) throw new Error('Nova vond in dit document geen begrotingsregels.');
+    M.chapters=chs;
+    const opts=(r.opties||[]).filter(o=>String(o.omschrijving||'').trim());
+    if(opts.length) M.options=opts.map(o=>({id:uid(),d:String(o.omschrijving).trim(),t:String(o.toelichting||'').trim(),q:N(o.hoeveelheid)||1,u:String(o.eenheid||'').trim()||'post',p:N(o.prijs),s:'optie'}));
+    A.renderAll(); A.save(); const k=A.calc(); const n=chs.reduce((s,c)=>s+c.pars[0].lines.length,0);
+    m.className='msg'; m.innerHTML=''; const lines=[`Ingelezen: ${chs.length} hoofdstukken, ${n} regels${opts.length?`, ${opts.length} opties`:''}.`,
+      r.totaal_excl?`Totaal in het document: ${F(r.totaal_excl)} excl. btw. In de begroting nu: ${F(k.excl)} excl. btw, met onze opslagen (algemene kosten, winst en risico).`:`In de begroting nu: ${F(k.excl)} excl. btw, met onze opslagen.`,
+      r.opmerkingen?'Nova: '+String(r.opmerkingen).replace(/(uren|materiaal|materieel|onderaanneming)_per_eenheid/g,'$1 per eenheid').replace(/vast_bedrag/g,'vast bedrag'):'', 'Controleer de regels en prijzen voordat de begroting naar controle gaat.'].filter(Boolean);
+    lines.forEach(t=>{ const d=document.createElement('div'); d.textContent=t; d.style.marginTop='4px'; m.appendChild(d); });
+    A.toast('Begroting ingelezen door Nova',()=>{ M.chapters=prev.chapters; M.options=prev.options; A.renderAll(); A.save(); });
+    file=null; const f=$('#impFile'); if(f) f.value='';
+  }catch(err){ m.className='msg err'; m.textContent=(err&&err.message)||'Inlezen lukte niet. Probeer het opnieuw of plak de tekst.'; }
+  finally{ b.disabled=false; } },true);
 })();
 </script>
