@@ -145,6 +145,13 @@ final class ReadTools
         ];
         if ($p['begroting'] ?? null) {
             $lines[] = 'Begroting '.($p['begroting']['nr'] ?? '').' ('.($p['begroting']['status'] ?? '').'): directe kosten '.StateReader::euro($b['direct']).', totaal excl. btw '.StateReader::euro($b['excl']).', '.$b['regels'].' regels.';
+            $check = $p['begroting']['check'] ?? null;
+            if ($check) {
+                $lines[] = 'Begrotingscontrole: '.($check['st'] ?? '').' ('.($check['door'] ?? '').', '.($check['d'] ?? '').')'.(($check['opm'] ?? '') ? ': '.$check['opm'] : '');
+            }
+            $regels = StateReader::budgetLines($p['begroting']);
+            $lines[] = 'Begrotingsregels (regel_id, hoofdstuk, omschrijving, hoeveelheid, eenheid, uren/materiaal/materieel/onderaanneming per eenheid, vast bedrag, regeltotaal): '
+                .json_encode(array_slice($regels, 0, 150), JSON_UNESCAPED_UNICODE).(count($regels) > 150 ? ' (en '.(count($regels) - 150).' regels meer)' : '');
             if ($b['zonder_prijs']) {
                 $lines[] = 'Regels met hoeveelheid maar zonder prijs: '.json_encode(array_slice($b['zonder_prijs'], 0, 25), JSON_UNESCAPED_UNICODE);
             }

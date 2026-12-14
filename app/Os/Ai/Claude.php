@@ -85,6 +85,7 @@ final class Claude
 
             $results = [];
             $texts = [];
+            $rejected = false;
             foreach ($response->content as $block) {
                 if ($block->type === 'text') {
                     $texts[] = $block->text;
@@ -93,11 +94,15 @@ final class Claude
                     [$result, $isError] = $this->tool($block->name, $input, $read, $actions, $proposals, $proposalTool);
                     $steps[] = $block->name.($block->name === $proposalTool ? '' : ': '.mb_substr(json_encode($input, JSON_UNESCAPED_UNICODE), 0, 120));
                     $results[] = ['type' => 'tool_result', 'toolUseID' => $block->id, 'content' => $result, 'isError' => $isError];
+                    $rejected = $rejected || ($isError && $block->name === $proposalTool);
                 }
             }
 
-            // Tekst die Claude tussen de stappen door schrijft, hoort ook bij het antwoord.
-            $said = [...$said, ...array_filter(array_map('trim', $texts))];
+            // Tekst die Claude tussen de stappen door schrijft, hoort ook bij het antwoord; behalve als het voorstel
+            // in die stap werd afgekeurd: dan kondigt de tekst iets aan dat niet komt.
+            if (! $rejected) {
+                $said = [...$said, ...array_filter(array_map('trim', $texts))];
+            }
             if ($response->stopReason !== 'tool_use' || ! $results) {
                 break;
             }

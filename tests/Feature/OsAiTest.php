@@ -92,6 +92,54 @@ class OsAiTest extends TestCase
         $this->assertSame('renovion', collect(OsRow::query()->where('collection', 'klantBerichten')->where('path', 'not like', '%#order')->pluck('value'))->map(fn ($v) => json_decode($v, true))->first()['van']);
     }
 
+    public function test_nova_wijzigt_voegt_toe_verwijdert_en_haalt_de_begroting_eruit(): void
+    {
+        $this->assertStringContainsString('"l1","10 Sloop","Tegels verwijderen"', (new ReadTools(new StateReader($this->admin), now()->toDateString()))->run('dossier', ['project_id' => 'PD-1']));
+
+        $this->actions()->execute($this->admin, [
+            ['type' => 'begrotingsregel', 'project_id' => 'PD-1', 'regel_id' => 'l1', 'omschrijving' => 'Wandtegels verwijderen', 'hoeveelheid' => 14, 'uren_per_eenheid' => 0.4],
+            ['type' => 'begrotingsregel_toevoegen', 'project_id' => 'PD-1', 'hoofdstuk' => 'Sloop', 'omschrijving' => 'Container', 'hoeveelheid' => 1, 'eenheid' => 'st', 'vast_bedrag' => 350],
+            ['type' => 'begrotingsregel_toevoegen', 'project_id' => 'PD-1', 'hoofdstuk' => '42', 'hoofdstuk_naam' => 'Stucwerk', 'omschrijving' => 'Sausklaar stuccen', 'hoeveelheid' => 30, 'eenheid' => 'm²', 'onderaanneming_per_eenheid' => 21.5],
+        ]);
+        $chapters = $this->row('projects/PD-1')['begroting']['chapters'];
+        $this->assertSame(['Wandtegels verwijderen', 14, 0.4], [$chapters[0]['pars'][0]['lines'][0]['d'], $chapters[0]['pars'][0]['lines'][0]['q'], $chapters[0]['pars'][0]['lines'][0]['n']]);
+        $this->assertSame('Container', $chapters[0]['pars'][0]['lines'][1]['d']);
+        $this->assertSame(['42', 'Stucwerk', 'Sausklaar stuccen'], [$chapters[1]['code'], $chapters[1]['name'], $chapters[1]['pars'][0]['lines'][0]['d']]);
+
+        $this->actions()->execute($this->admin, [['type' => 'begrotingsregel_verwijderen', 'project_id' => 'PD-1', 'regel_id' => 'l1']]);
+        $this->assertSame('Container', $this->row('projects/PD-1')['begroting']['chapters'][0]['pars'][0]['lines'][0]['d']);
+
+        // een hoofdstuk dat niet bestaat zonder naam gaat terug naar het model
+        try {
+            $this->actions()->check([['type' => 'begrotingsregel_toevoegen', 'project_id' => 'PD-1', 'hoofdstuk' => '77', 'omschrijving' => 'X']]);
+            $this->fail('verwachtte een fout');
+        } catch (ActionException $e) {
+            $this->assertStringContainsString('hoofdstuk_naam', $e->getMessage());
+        }
+
+        $this->actions()->execute($this->admin, [['type' => 'begroting_opnieuw', 'project_id' => 'PD-1', 'tekst' => 'Klant wil een andere opzet']]);
+        $project = $this->row('projects/PD-1');
+        $this->assertNull($project['begroting']);
+        $this->assertSame('Klant wil een andere opzet', $project['begrotingArchief'][0]['reden']);
+        $this->assertSame('Container', $project['begrotingArchief'][0]['begroting']['chapters'][0]['pars'][0]['lines'][0]['d']);
+        $this->assertSame(2, $project['phase']);
+
+        // zonder begroting, of met een getekende offerte, kan het niet
+        $this->expectException(ActionException::class);
+        $this->actions()->check([['type' => 'begrotingsregel_verwijderen', 'project_id' => 'PD-1', 'regel_id' => 'l1']]);
+    }
+
+    public function test_een_getekende_offerte_zet_de_begroting_vast_voor_nova(): void
+    {
+        $this->rows(['projects/PD-1' => array_merge($this->row('projects/PD-1'), ['offerte' => ['nr' => 'REN-1', 'status' => 'geaccepteerd']])]);
+        try {
+            $this->actions()->check([['type' => 'begrotingsregel', 'project_id' => 'PD-1', 'regel_id' => 'l1', 'hoeveelheid' => 3]]);
+            $this->fail('verwachtte een fout');
+        } catch (ActionException $e) {
+            $this->assertStringContainsString('meerwerk', $e->getMessage());
+        }
+    }
+
     public function test_een_nieuwe_aanvraag_maakt_klant_project_en_taak_met_lopend_nummer(): void
     {
         $this->actions()->execute($this->admin, [['type' => 'aanvraag', 'naam' => 'Familie Visser', 'plaats' => 'Ede', 'soort_werk' => 'Keukenrenovatie', 'mailadres' => 'visser@example.nl']]);

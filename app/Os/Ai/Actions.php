@@ -17,7 +17,10 @@ use App\Os\StateStore;
  */
 final class Actions
 {
-    public const TYPES = ['taak', 'taak_bijwerken', 'afspraak', 'notitie', 'contactmoment', 'chatbericht', 'klantbericht', 'mail', 'inplannen', 'planning_wijzigen', 'begrotingsregel', 'aanvraag', 'lead'];
+    public const TYPES = ['taak', 'taak_bijwerken', 'afspraak', 'notitie', 'contactmoment', 'chatbericht', 'klantbericht', 'mail', 'inplannen', 'planning_wijzigen', 'begrotingsregel', 'begrotingsregel_toevoegen', 'begrotingsregel_verwijderen', 'begroting_opnieuw', 'aanvraag', 'lead'];
+
+    /** Velden van een begrotingsregel: actieveld => veld in de regel (zie mkBegroting en calcB in app.js). */
+    private const LINE_FIELDS = ['omschrijving' => 'd', 'hoeveelheid' => 'q', 'eenheid' => 'u', 'uren_per_eenheid' => 'n', 'materiaal_per_eenheid' => 'm', 'materieel_per_eenheid' => 'e', 'onderaanneming_per_eenheid' => 'o', 'vast_bedrag' => 'v'];
 
     /** Interne acties die Nova of een agent zelf mag uitvoeren als de instelling dat toestaat. */
     public const SAFE = ['taak', 'taak_bijwerken', 'notitie', 'contactmoment', 'chatbericht', 'afspraak'];
@@ -57,7 +60,7 @@ final class Actions
                         'items' => [
                             'type' => 'object',
                             'properties' => [
-                                'type' => ['type' => 'string', 'enum' => self::TYPES, 'description' => 'taak: nieuwe taak. taak_bijwerken: status, eigenaar, deadline of prioriteit van een taak. afspraak: in de agenda. notitie: aantekening in het dossier. contactmoment: gebeld, mail, WhatsApp of voicemail vastleggen. chatbericht: bericht in de teamchat. klantbericht: bericht aan de klant in het klantportaal. mail: e-mail aan iemand (komt in de outbox). inplannen: medewerker op een project inplannen. planning_wijzigen: planningsblok verplaatsen. begrotingsregel: prijs invullen voor een begrotingsregel. aanvraag: nieuwe klant met een concrete klus; maakt meteen een projectdossier. lead: iemand die we als klant willen binnenhalen maar die nog geen concrete klus heeft; komt in het CRM zonder dossier (naam, en als ze bekend zijn contactpersoon, telefoon, mailadres, plaats, soort_werk als interesse, budget als verwachte waarde, tekst als notitie, datum en tijd voor de eerste opvolging).'],
+                                'type' => ['type' => 'string', 'enum' => self::TYPES, 'description' => 'taak: nieuwe taak. taak_bijwerken: status, eigenaar, deadline of prioriteit van een taak. afspraak: in de agenda. notitie: aantekening in het dossier. contactmoment: gebeld, mail, WhatsApp of voicemail vastleggen. chatbericht: bericht in de teamchat. klantbericht: bericht aan de klant in het klantportaal. mail: e-mail aan iemand (komt in de outbox). inplannen: medewerker op een project inplannen. planning_wijzigen: planningsblok verplaatsen. begrotingsregel: een bestaande begrotingsregel wijzigen (omschrijving, hoeveelheid, eenheid en/of prijzen; alleen wat je meegeeft verandert). begrotingsregel_toevoegen: nieuwe regel in een hoofdstuk (hoofdstuk = code of naam; bestaat het niet, geef dan ook hoofdstuk_naam en het wordt gemaakt). begrotingsregel_verwijderen: regel_id weghalen. begroting_opnieuw: de hele begroting eruit halen zodat de calculator opnieuw begint (de oude blijft bewaard in het archief van het dossier; tekst = reden). aanvraag: nieuwe klant met een concrete klus; maakt meteen een projectdossier. lead: iemand die we als klant willen binnenhalen maar die nog geen concrete klus heeft; komt in het CRM zonder dossier (naam, en als ze bekend zijn contactpersoon, telefoon, mailadres, plaats, soort_werk als interesse, budget als verwachte waarde, tekst als notitie, datum en tijd voor de eerste opvolging).'],
                                 'titel' => ['type' => 'string'],
                                 'tekst' => ['type' => 'string', 'description' => 'Inhoud van notitie, bericht of mail, of omschrijving van een taak.'],
                                 'project_id' => ['type' => 'string'],
@@ -83,6 +86,11 @@ final class Actions
                                 'materieel_per_eenheid' => ['type' => 'number'],
                                 'onderaanneming_per_eenheid' => ['type' => 'number'],
                                 'vast_bedrag' => ['type' => 'number'],
+                                'omschrijving' => ['type' => 'string', 'description' => 'Begrotingsregel: omschrijving'],
+                                'hoeveelheid' => ['type' => 'number'],
+                                'eenheid' => ['type' => 'string', 'description' => 'm², m1, st, post, uur ...'],
+                                'hoofdstuk' => ['type' => 'string', 'description' => 'Begrotingsregel toevoegen: code (bijv. 42) of naam van het hoofdstuk'],
+                                'hoofdstuk_naam' => ['type' => 'string', 'description' => 'Naam voor een nieuw hoofdstuk'],
                                 'naam' => ['type' => 'string', 'description' => 'Aanvraag of lead: naam van de klant (Familie ... of bedrijfsnaam)'],
                                 'contactpersoon' => ['type' => 'string'],
                                 'telefoon' => ['type' => 'string'],
@@ -154,7 +162,10 @@ final class Actions
             'mail' => $need('aan', 'onderwerp', 'tekst') ?? (filter_var($a['aan'], FILTER_VALIDATE_EMAIL) ? null : 'aan is geen geldig e-mailadres') ?? $project(false),
             'inplannen' => $need('medewerker', 'titel', 'start', 'eind') ?? $person($a['medewerker']) ?? $project(false) ?? ($date($a['start']) && $date($a['eind']) && $a['start'] <= $a['eind'] ? null : 'start en eind moeten JJJJ-MM-DD zijn, start voor eind'),
             'planning_wijzigen' => $need('blok_id') ?? ($this->s->find('blocks', 'id', $a['blok_id']) ? null : 'planningsblok '.$a['blok_id'].' bestaat niet') ?? $person($a['medewerker'] ?? null) ?? ($date($a['start'] ?? null) && $date($a['eind'] ?? null) ? null : 'start en eind moeten JJJJ-MM-DD zijn'),
-            'begrotingsregel' => $need('regel_id') ?? $project(true) ?? ($this->findLine($a['project_id'], $a['regel_id']) ? null : 'regel '.$a['regel_id'].' staat niet in de begroting van '.$a['project_id']) ?? ($this->hasPrice($a) ? null : 'geef minstens een van uren_per_eenheid, materiaal_per_eenheid, materieel_per_eenheid, onderaanneming_per_eenheid of vast_bedrag'),
+            'begrotingsregel' => $need('regel_id') ?? $project(true) ?? $this->budgetOpen($a['project_id']) ?? ($this->findLine($a['project_id'], $a['regel_id']) ? null : 'regel '.$a['regel_id'].' staat niet in de begroting van '.$a['project_id']) ?? ($this->hasChange($a) ? null : 'geef minstens een van omschrijving, hoeveelheid, eenheid, uren_per_eenheid, materiaal_per_eenheid, materieel_per_eenheid, onderaanneming_per_eenheid of vast_bedrag'),
+            'begrotingsregel_toevoegen' => $need('omschrijving') ?? $project(true) ?? $this->budgetOpen($a['project_id']) ?? $this->chapterProblem($a),
+            'begrotingsregel_verwijderen' => $need('regel_id') ?? $project(true) ?? $this->budgetOpen($a['project_id']) ?? ($this->findLine($a['project_id'], $a['regel_id']) ? null : 'regel '.$a['regel_id'].' staat niet in de begroting van '.$a['project_id']),
+            'begroting_opnieuw' => $project(true) ?? $this->budgetOpen($a['project_id']) ?? $this->offerOpen($a['project_id']),
             'aanvraag' => $need('naam') ?? (empty($a['mailadres']) || filter_var($a['mailadres'], FILTER_VALIDATE_EMAIL) ? null : 'mailadres is ongeldig'),
             'lead' => $need('naam') ?? (empty($a['mailadres']) || filter_var($a['mailadres'], FILTER_VALIDATE_EMAIL) ? null : 'mailadres is ongeldig') ?? $person($a['eigenaar'] ?? null) ?? ($date($a['datum'] ?? null) ? null : 'datum moet JJJJ-MM-DD zijn'),
             default => 'onbekend type',
@@ -172,15 +183,62 @@ final class Actions
         return null;
     }
 
-    private function hasPrice(array $a): bool
+    private function hasChange(array $a): bool
     {
-        foreach (['uren_per_eenheid', 'materiaal_per_eenheid', 'materieel_per_eenheid', 'onderaanneming_per_eenheid', 'vast_bedrag'] as $f) {
-            if (isset($a[$f]) && is_numeric($a[$f])) {
+        foreach (self::LINE_FIELDS as $f => $to) {
+            if (isset($a[$f]) && (in_array($to, ['d', 'u'], true) ? trim((string) $a[$f]) !== '' : is_numeric($a[$f]))) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** Een begroting die er is en nog niet vastligt (na een getekende offerte loopt een wijziging via meerwerk). */
+    private function budgetOpen(string $pid): ?string
+    {
+        $p = $this->s->project($pid);
+        if (! ($p['begroting'] ?? null)) {
+            return 'project '.$pid.' heeft nog geen begroting';
+        }
+
+        return ($p['begroting']['status'] ?? '') === 'Definitief' || ($p['offerte']['status'] ?? '') === 'geaccepteerd'
+            ? 'de offerte is getekend, de begroting ligt vast; een wijziging gaat via meerwerk of minderwerk'
+            : null;
+    }
+
+    /** Opnieuw beginnen kan alleen zolang de offerte niet bij de klant ligt. */
+    private function offerOpen(string $pid): ?string
+    {
+        $o = $this->s->project($pid)['offerte'] ?? null;
+
+        return $o && ($o['status'] ?? 'concept') !== 'concept' ? 'offerte '.($o['nr'] ?? '').' is al verzonden; maak in de offertebuilder een nieuwe versie in plaats van de begroting weg te halen' : null;
+    }
+
+    /** Het hoofdstuk voor een nieuwe regel: op code, naam of "code naam". */
+    private function findChapter(array $b, string $key): ?int
+    {
+        $key = trim($key);
+        foreach ($b['chapters'] ?? [] as $i => $ch) {
+            $code = trim((string) ($ch['code'] ?? ''));
+            $name = trim((string) ($ch['name'] ?? ''));
+            if ($key !== '' && (strcasecmp($code, $key) === 0 || strcasecmp($name, $key) === 0 || strcasecmp(trim($code.' '.$name), $key) === 0)) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    private function chapterProblem(array $a): ?string
+    {
+        $b = $this->s->project($a['project_id'])['begroting'];
+        $key = trim((string) ($a['hoofdstuk'] ?? ''));
+        if ($key === '') {
+            return 'ontbreekt: hoofdstuk (code of naam van een hoofdstuk in de begroting, of een nieuwe code met hoofdstuk_naam)';
+        }
+
+        return $this->findChapter($b, $key) !== null || trim((string) ($a['hoofdstuk_naam'] ?? '')) !== '' ? null : 'hoofdstuk '.$key.' staat niet in de begroting; geef hoofdstuk_naam om het te maken';
     }
 
     private function findLine(string $pid, string $lineId): ?array
@@ -222,17 +280,50 @@ final class Actions
             'planning_wijzigen' => 'Planningsblok "'.($this->s->find('blocks', 'id', $a['blok_id'])['titel'] ?? $a['blok_id']).'" '.implode(', ', array_filter([
                 isset($a['medewerker']) ? 'naar '.$who($a['medewerker']) : null, isset($a['start']) ? 'vanaf '.$date($a['start']) : null, isset($a['eind']) ? 't/m '.$date($a['eind']) : null,
             ])),
-            'begrotingsregel' => 'Prijs voor "'.($this->findLine($a['project_id'], $a['regel_id'])['d'] ?? $a['regel_id']).'"'.$p().': '.implode(', ', array_filter([
-                isset($a['uren_per_eenheid']) ? $a['uren_per_eenheid'].' uur per eenheid' : null,
-                isset($a['materiaal_per_eenheid']) ? StateReader::euro((float) $a['materiaal_per_eenheid']).' materiaal' : null,
-                isset($a['materieel_per_eenheid']) ? StateReader::euro((float) $a['materieel_per_eenheid']).' materieel' : null,
-                isset($a['onderaanneming_per_eenheid']) ? StateReader::euro((float) $a['onderaanneming_per_eenheid']).' onderaanneming' : null,
-                isset($a['vast_bedrag']) ? StateReader::euro((float) $a['vast_bedrag']).' vast' : null,
-            ])),
+            'begrotingsregel' => 'Begrotingsregel "'.($this->findLine($a['project_id'], $a['regel_id'])['d'] ?? $a['regel_id']).'" wijzigen'.$p().': '.$this->lineText($a),
+            'begrotingsregel_toevoegen' => 'Begrotingsregel toevoegen in hoofdstuk '.trim($a['hoofdstuk'].' '.($a['hoofdstuk_naam'] ?? '')).$p().': "'.$a['omschrijving'].'"'.(($t = $this->lineText(array_diff_key($a, ['omschrijving' => 1]))) !== '' ? ', '.$t : ''),
+            'begrotingsregel_verwijderen' => 'Begrotingsregel "'.($this->findLine($a['project_id'], $a['regel_id'])['d'] ?? $a['regel_id']).'" verwijderen'.$p(),
+            'begroting_opnieuw' => 'Begroting '.($this->s->project($a['project_id'])['begroting']['nr'] ?? '').' eruit halen zodat de calculator opnieuw begint'.$p()
+                .(($this->s->project($a['project_id'])['offerte'] ?? null) ? ', de conceptofferte vervalt ook' : '').'; de oude blijft bewaard in het dossier'.(($a['tekst'] ?? '') ? '. Reden: '.$a['tekst'] : ''),
             'aanvraag' => 'Nieuwe aanvraag en klant "'.$a['naam'].'"'.(($a['soort_werk'] ?? '') ? ', '.$a['soort_werk'] : '').(($a['plaats'] ?? '') ? ' in '.$a['plaats'] : ''),
             'lead' => 'Nieuwe lead "'.$a['naam'].'" in het CRM, nog zonder dossier'.(($a['soort_werk'] ?? '') ? ', interesse in '.$a['soort_werk'] : '').(($a['plaats'] ?? '') ? ', '.$a['plaats'] : '').(($a['datum'] ?? '') ? ', opvolgen op '.$date($a['datum']) : ''),
             default => $a['type'],
         };
+    }
+
+    /** Wat er aan een regel verandert, leesbaar. */
+    private function lineText(array $a): string
+    {
+        $num = fn ($n) => rtrim(rtrim(number_format((float) $n, 2, ',', '.'), '0'), ',');
+
+        return implode(', ', array_filter([
+            isset($a['omschrijving']) ? 'omschrijving "'.$a['omschrijving'].'"' : null,
+            isset($a['hoeveelheid']) ? 'hoeveelheid '.$num($a['hoeveelheid']).(isset($a['eenheid']) ? ' '.$a['eenheid'] : '') : (isset($a['eenheid']) ? 'eenheid '.$a['eenheid'] : null),
+            isset($a['uren_per_eenheid']) ? $num($a['uren_per_eenheid']).' uur per eenheid' : null,
+            isset($a['materiaal_per_eenheid']) ? StateReader::euro((float) $a['materiaal_per_eenheid']).' materiaal' : null,
+            isset($a['materieel_per_eenheid']) ? StateReader::euro((float) $a['materieel_per_eenheid']).' materieel' : null,
+            isset($a['onderaanneming_per_eenheid']) ? StateReader::euro((float) $a['onderaanneming_per_eenheid']).' onderaanneming' : null,
+            isset($a['vast_bedrag']) ? StateReader::euro((float) $a['vast_bedrag']).' vast' : null,
+        ]));
+    }
+
+    /** Zet de meegegeven velden op een regel. */
+    private static function fillLine(array $line, array $a): array
+    {
+        foreach (self::LINE_FIELDS as $from => $to) {
+            if (! isset($a[$from])) {
+                continue;
+            }
+            if (in_array($to, ['d', 'u'], true)) {
+                if (trim((string) $a[$from]) !== '') {
+                    $line[$to] = trim((string) $a[$from]);
+                }
+            } elseif (is_numeric($a[$from])) {
+                $line[$to] = (float) $a[$from];
+            }
+        }
+
+        return $line;
     }
 
     /**
@@ -326,11 +417,7 @@ final class Actions
                         foreach ($ch['pars'] as &$par) {
                             foreach ($par['lines'] as &$line) {
                                 if (($line['id'] ?? null) === $a['regel_id']) {
-                                    foreach (['uren_per_eenheid' => 'n', 'materiaal_per_eenheid' => 'm', 'materieel_per_eenheid' => 'e', 'onderaanneming_per_eenheid' => 'o', 'vast_bedrag' => 'v'] as $from => $to) {
-                                        if (isset($a[$from]) && is_numeric($a[$from])) {
-                                            $line[$to] = (float) $a[$from];
-                                        }
-                                    }
+                                    $line = self::fillLine($line, $a);
                                 }
                             }
                         }
@@ -339,7 +426,60 @@ final class Actions
 
                     return $p;
                 });
-                $note('Prijs ingevuld voor begrotingsregel ('.$actor.')', 'vio');
+                $note('Begrotingsregel gewijzigd: '.($this->findLine($pid, $a['regel_id'])['d'] ?? '').' ('.$actor.')', 'vio');
+                break;
+            case 'begrotingsregel_toevoegen':
+                $this->update('projects/'.$pid, function (array $p) use ($a) {
+                    $b = $p['begroting'];
+                    $b['chapters'] ??= [];
+                    $i = $this->findChapter($b, (string) $a['hoofdstuk']);
+                    if ($i === null) {
+                        $key = trim((string) $a['hoofdstuk']);
+                        $code = preg_match('/^\d+$/', $key) ? $key : (string) (max([0, ...array_map(fn ($c) => (int) ($c['code'] ?? 0), $b['chapters'])]) + 10);
+                        $b['chapters'][] = ['id' => $this->id('c'), 'code' => $code, 'name' => trim((string) $a['hoofdstuk_naam']), 'open' => true, 'pars' => []];
+                        usort($b['chapters'], fn ($x, $y) => strnatcmp((string) ($x['code'] ?? ''), (string) ($y['code'] ?? '')));
+                        $i = $this->findChapter($b, $code);
+                    }
+                    if (! ($b['chapters'][$i]['pars'] ?? [])) {
+                        $b['chapters'][$i]['pars'] = [['id' => $this->id('p'), 'code' => '.01', 'name' => 'Algemeen', 'lines' => []]];
+                    }
+                    $last = count($b['chapters'][$i]['pars']) - 1;
+                    $b['chapters'][$i]['pars'][$last]['lines'][] = self::fillLine(['id' => $this->id('l'), 't' => 'line', 'd' => '', 'q' => 1, 'u' => 'post', 'n' => 0, 'm' => 0, 'e' => 0, 'o' => 0, 'v' => 0, 'r' => null], $a);
+                    $b['gewijzigd'] = $this->today;
+                    $p['begroting'] = $b;
+
+                    return $p;
+                });
+                $note('Begrotingsregel toegevoegd: '.$a['omschrijving'].' ('.$actor.')', 'vio');
+                break;
+            case 'begrotingsregel_verwijderen':
+                $name = $this->findLine($pid, $a['regel_id'])['d'] ?? $a['regel_id'];
+                $this->update('projects/'.$pid, function (array $p) use ($a) {
+                    foreach ($p['begroting']['chapters'] as &$ch) {
+                        foreach ($ch['pars'] as &$par) {
+                            $par['lines'] = array_values(array_filter($par['lines'] ?? [], fn ($l) => ($l['id'] ?? null) !== $a['regel_id']));
+                        }
+                    }
+                    $p['begroting']['gewijzigd'] = $this->today;
+
+                    return $p;
+                });
+                $note('Begrotingsregel verwijderd: '.$name.' ('.$actor.')', 'vio');
+                break;
+            case 'begroting_opnieuw':
+                $this->update('projects/'.$pid, function (array $p) use ($a, $actor) {
+                    // De oude begroting (en een conceptofferte) blijven bewaard; "Begroting maken" start daarna een nieuwe.
+                    $nr = $p['begroting']['nr'] ?? '';
+                    $p['begrotingArchief'] ??= [];
+                    $p['begrotingArchief'][] = ['d' => $this->today, 'door' => $actor, 'reden' => (string) ($a['tekst'] ?? ''), 'begroting' => $p['begroting'], 'offerte' => $p['offerte'] ?? null];
+                    $p['begroting'] = null;
+                    $p['offerte'] = null;
+                    $p['phase'] = 2;
+                    $p['stapSinds'] = $this->today;
+                    array_unshift($p['activity'], ['d' => $this->today, 't' => 'Begroting '.$nr.' eruit gehaald om opnieuw te maken'.(($a['tekst'] ?? '') ? ': '.$a['tekst'] : '').' ('.$actor.')', 'k' => 'or']);
+
+                    return $p;
+                });
                 break;
             case 'aanvraag':
                 $this->createLead($a, $actor);

@@ -136,6 +136,35 @@ final class StateReader
      *
      * @return array{direct: float, excl: float, regels: int, zonder_prijs: list<array<string, mixed>>}
      */
+    /**
+     * Alle regels van een begroting, kort, zodat Nova ze kan wijzigen of verwijderen.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function budgetLines(?array $b): array
+    {
+        $out = [];
+        $rate = (float) ($b['rate'] ?? 55);
+        foreach ($b['chapters'] ?? [] as $chapter) {
+            foreach ($chapter['pars'] ?? [] as $par) {
+                foreach ($par['lines'] ?? [] as $line) {
+                    if (($line['t'] ?? 'line') === 'text') {
+                        continue;
+                    }
+                    $r = ($line['r'] ?? null) === null || $line['r'] === '' ? $rate : (float) $line['r'];
+                    $q = (float) ($line['q'] ?? 0);
+                    $out[] = [
+                        $line['id'] ?? '', trim(($chapter['code'] ?? '').' '.($chapter['name'] ?? '')), $line['d'] ?? '', $q, $line['u'] ?? '',
+                        (float) ($line['n'] ?? 0), (float) ($line['m'] ?? 0), (float) ($line['e'] ?? 0), (float) ($line['o'] ?? 0), (float) ($line['v'] ?? 0),
+                        round($q * ((float) ($line['n'] ?? 0) * $r + (float) ($line['m'] ?? 0) + (float) ($line['e'] ?? 0) + (float) ($line['o'] ?? 0)) + (float) ($line['v'] ?? 0), 2),
+                    ];
+                }
+            }
+        }
+
+        return $out;
+    }
+
     public static function budgetTotals(?array $b): array
     {
         $out = ['direct' => 0.0, 'excl' => 0.0, 'regels' => 0, 'zonder_prijs' => []];

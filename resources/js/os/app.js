@@ -7332,7 +7332,7 @@ function osLinkFiles(){ const names=new Map(); osWalk(S,o=>{ if(Array.isArray(o)
   while((n=w.nextNode())){ const t=n.nodeValue.trim(); if(names.has(t)&&!n.parentElement.closest('a,button,input,textarea,select')) hits.push([n,names.get(t)]); }
   for(const [node,url] of hits){ const a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener'; a.className='os-file'; a.title='Bestand openen'; node.parentNode.insertBefore(a,node); a.appendChild(node); } }
 { const _rF=render; render=function(...a){ const r=_rF.apply(this,a); try{ osLinkFiles(); }catch(e){} return r; }; }
-if(OSB.debug) window.__os={ get S(){ return S; }, UI, ev:code=>eval(code), /* alleen lokaal: code in de scope van de app uitvoeren (demodata, tests) */ render:()=>render(), save:()=>save(), route:()=>route(), go:r=>go(r), accounts:(l,t)=>showAccounts(l,t), screens:()=>{ const rol=curRol(); return [...new Set([...SECTIONS.flatMap(s=>s.r.map(x=>x[0])),...Object.values(PERM).filter(Array.isArray).flat()])].filter(k=>allowed(rol,k)); } }; /* alleen lokaal, voor tests */
+if(OSB.debug) window.__os={ get S(){ return S; }, UI, ev:code=>eval(code), osb:OSB, /* alleen lokaal: code in de scope van de app uitvoeren (demodata, tests) */ render:()=>render(), save:()=>save(), route:()=>route(), go:r=>go(r), accounts:(l,t)=>showAccounts(l,t), screens:()=>{ const rol=curRol(); return [...new Set([...SECTIONS.flatMap(s=>s.r.map(x=>x[0])),...Object.values(PERM).filter(Array.isArray).flat()])].filter(k=>allowed(rol,k)); } }; /* alleen lokaal, voor tests */
 if(IS_EXTERNAL) document.body.classList.add('os-ext'); /* klant en partner: geen interne knoppen in de bovenbalk */
 if(ME_ROL==='Klant'){ document.body.classList.add('os-klant'); for(const g of NAV) for(const it of g.items) if(it[0]==='servicehub') it[1]='Mijn project'; } /* de klant heeft één scherm: geen zoekbalk of meldingenbel, en het menu heet zoals hij het ziet */
 /* ---------- Meekijken met een klant ----------
@@ -9904,6 +9904,14 @@ R2_ROUTES.partner=vPartner;
 
 /* de partner zelf: het menu heet zoals hij het ziet, en een werkbon opent naast zijn portaal */
 if(ME_ROL==='Onderaannemer'){ document.body.classList.add('os-partner'); for(const g of NAV) for(const it of g.items) if(it[0]==='partner') it[1]='Mijn portaal'; for(const sct of SECTIONS) for(const r of sct.r||[]) if(r[0]==='partner') r[1]='Mijn portaal'; BNAV_ITEMS.partner=['Mijn portaal','home']; }
+
+/* Begrotingstool open terwijl de begroting elders verandert (Nova, een collega): de tool laadt opnieuw met de nieuwe
+   begroting, anders zou zijn eigen kopie die wijziging bij de volgende bewerking overschrijven. */
+{ const bj=()=>{ const p=proj(UI.begPid); return JSON.stringify(p&&p.begroting||null); };
+  const _get=window.__osBeg.get, _put=window.__osBeg.put;
+  window.__osBeg.get=function(...a){ const r=_get.apply(this,a); UI.begSeen=bj(); return r; };
+  window.__osBeg.put=function(...a){ const r=_put.apply(this,a); UI.begSeen=bj(); return r; };
+  const _rem=OSB.hooks.remote; OSB.hooks.remote=function(...a){ if(route().startsWith('begroting-')&&UI.begPid&&UI.begSeen!=null&&bj()!==UI.begSeen){ UI.begReload=true; UI.begSeen=null; } return _rem.apply(this,a); }; }
 
 OSB.attach(()=>S);
 /* Bij openen: zonder adres, of met een scherm dat niet bij je rol hoort, begin je op je eigen startscherm. */
