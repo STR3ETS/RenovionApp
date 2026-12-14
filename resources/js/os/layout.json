@@ -39,7 +39,10 @@
         "chat.msgs": "id",
         "ai.runs": "run_id",
         "ai.approvals": "id",
-        "ai.audit": "event_id"
+        "ai.audit": "event_id",
+        "pdocs": "id",
+        "subInv": "id",
+        "subMail": "id"
     },
     "maps": ["kwal", "klus", "contacts", "leadNext", "risks", "autoFired", "certMail"],
     "perUser": ["chat.read", "academy"]

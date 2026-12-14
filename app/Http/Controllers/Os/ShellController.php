@@ -61,6 +61,10 @@ class ShellController extends Controller
                     'agentRound' => route('os.agents.round'),
                     'workOrderRead' => route('os.workorder.read'),
                     'offerWrite' => route('os.offer.write'),
+                    'aiIntake' => route('os.ai.intake'),
+                    'aiBlock' => route('os.ai.block'),
+                    'aiOffer' => route('os.ai.offer'),
+                    'aiReceipt' => route('os.ai.receipt'),
                 ],
             ],
         ]);

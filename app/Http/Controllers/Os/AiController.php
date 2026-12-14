@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Os\Ai\ActionException;
 use App\Os\Ai\Agents;
 use App\Os\Ai\AiUnavailable;
+use App\Os\Ai\Assist;
 use App\Os\Ai\Nova;
 use App\Os\Ai\OfferWriter;
 use App\Os\Ai\WorkOrderReader;
@@ -113,6 +114,78 @@ class AiController extends Controller
 
         try {
             return response()->json($writer->write($request->user(), $data['project'], $data['modus'], (string) ($data['opdracht'] ?? ''), (string) ($data['tekst'] ?? ''), (string) ($data['blok'] ?? 'tekstblok')));
+        } catch (AiUnavailable $e) {
+            return response()->json(['message' => $e->getMessage()], 503);
+        }
+    }
+
+    /** Nova vult de intake in uit een spraakmemo, gesprek, mail, document of fotobeschrijvingen (voorstel per veld). */
+    public function intake(Request $request, Assist $assist): JsonResponse
+    {
+        abort_if($request->user()->isExternal(), 403);
+        $data = $request->validate([
+            'project' => ['required', 'string', 'max:40'],
+            'bron' => ['required', 'string', 'max:40'],
+            'tekst' => ['required', 'string', 'max:30000'],
+        ]);
+
+        return $this->assist(fn () => $assist->intake($request->user(), $data['project'], $data['bron'], $data['tekst']));
+    }
+
+    /** Nova verbetert één offerteblok en zegt wat er veranderde. */
+    public function block(Request $request, Assist $assist): JsonResponse
+    {
+        abort_if($request->user()->isExternal(), 403);
+        $data = $request->validate([
+            'project' => ['required', 'string', 'max:40'],
+            'modus' => ['required', 'in:'.implode(',', Assist::BLOCK_MODES)],
+            'opdracht' => ['nullable', 'string', 'max:2000'],
+            'blok' => ['nullable', 'string', 'max:80'],
+            'titel' => ['nullable', 'string', 'max:200'],
+            'tekst' => ['nullable', 'string', 'max:20000'],
+        ]);
+
+        return $this->assist(fn () => $assist->block($request->user(), $data['project'], $data['modus'], (string) ($data['opdracht'] ?? ''), (string) ($data['blok'] ?? 'tekst'), (string) ($data['titel'] ?? ''), (string) ($data['tekst'] ?? '')));
+    }
+
+    /** Nova past de toon van de hele offerte aan, of loopt hem na (scan). */
+    public function offer(Request $request, Assist $assist): JsonResponse
+    {
+        abort_if($request->user()->isExternal(), 403);
+        $data = $request->validate([
+            'project' => ['required', 'string', 'max:40'],
+            'modus' => ['required', 'in:scan,'.implode(',', Assist::OFFER_MODES)],
+            'opdracht' => ['nullable', 'string', 'max:2000'],
+            'blokken' => ['required', 'array', 'max:40'],
+            'blokken.*.id' => ['required', 'string', 'max:60'],
+            'blokken.*.naam' => ['nullable', 'string', 'max:120'],
+            'blokken.*.tekst' => ['nullable', 'string', 'max:20000'],
+            'begroting' => ['nullable', 'array'],
+        ]);
+        $blocks = array_map(fn ($b) => ['id' => $b['id'], 'naam' => (string) ($b['naam'] ?? ''), 'tekst' => (string) ($b['tekst'] ?? '')], $data['blokken']);
+
+        return $this->assist(fn () => $data['modus'] === 'scan'
+            ? ['meldingen' => $assist->scan($request->user(), $data['project'], $blocks, (array) ($data['begroting'] ?? []))]
+            : $assist->offer($request->user(), $data['project'], $data['modus'], (string) ($data['opdracht'] ?? ''), $blocks));
+    }
+
+    /** Nova leest een bon of inkoopfactuur (foto of pdf) voor de kosten van een project. */
+    public function receipt(Request $request, Assist $assist): JsonResponse
+    {
+        abort_if($request->user()->isExternal(), 403);
+        $data = $request->validate([
+            'project' => ['required', 'string', 'max:40'],
+            'type' => ['required', 'string', 'max:40'],
+            'data' => ['required', 'string', 'max:14000000'],
+        ]);
+
+        return $this->assist(fn () => $assist->receipt($request->user(), $data['project'], $data['type'], $data['data']));
+    }
+
+    private function assist(\Closure $run): JsonResponse
+    {
+        try {
+            return response()->json($run());
         } catch (AiUnavailable $e) {
             return response()->json(['message' => $e->getMessage()], 503);
         }

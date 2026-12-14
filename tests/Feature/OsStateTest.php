@@ -609,6 +609,54 @@ class OsStateTest extends TestCase
         $this->assertSame('beoordeling', $this->row('subs/s1')['keurmerk']);
     }
 
+    public function test_partner_ronde_39_facturen_overeenkomsten_bank_en_bonnen(): void
+    {
+        $admin = $this->admin();
+        $partner = $this->partner($admin);
+        $this->partner($admin, 's2', 'info@schilder.example');
+        $this->sync($admin, [
+            ['rfqs/PA-1', json_encode(['id' => 'PA-1', 'pid' => 'PD-1', 'invited' => ['s1'], 'awardedTo' => 's1', 'bids' => []])],
+            ['projects/PD-1', json_encode(['id' => 'PD-1', 'naam' => 'Badkamer', 'phase' => 6])],
+            ['projects/PD-2', json_encode(['id' => 'PD-2', 'naam' => 'Ander project', 'phase' => 6])],
+            ['pdocs/d1', json_encode(['id' => 'd1', 'sid' => 's1', 'k' => 'dba', 'naam' => 'Modelovereenkomst (DBA)', 'status' => 'aangeboden', 'txt' => 'Tekst'])],
+            ['pdocs/d2', json_encode(['id' => 'd2', 'sid' => 's2', 'k' => 'dba', 'naam' => 'Modelovereenkomst (DBA)', 'status' => 'aangeboden', 'txt' => 'Tekst'])],
+            ['subMail/m1', json_encode(['id' => 'm1', 'naam' => 'factuur.pdf'])],
+        ]);
+        // aanmelden afronden, zodat bankgegevens daarna vastliggen
+        $sub = $this->row('subs/s1');
+        $this->sync($partner, [['subs/s1', json_encode([...$sub, 'iban' => 'NL01BANK0123456789', 'keurmerk' => 'beoordeling', 'inv' => ['d' => '2026-11-27', 'stap' => 6, 'done' => true]])]]);
+        $this->assertSame('NL01BANK0123456789', $this->row('subs/s1')['iban'], 'tijdens het aanmelden vult hij zijn IBAN zelf in');
+
+        $res = $this->sync($partner, [
+            ['subInv/i1', json_encode(['id' => 'i1', 'sid' => 's1', 'pid' => 'PD-1', 'nr' => 'F-1', 'bedrag' => 500, 'verlegd' => true, 'st' => 'betaald', 'betaalOp' => '2026-01-01', 'file' => ['naam' => 'f.pdf', 'url' => 'https://elders.example/x']])],
+            ['subInv/i2', json_encode(['id' => 'i2', 'sid' => 's2', 'pid' => 'PD-1', 'nr' => 'F-2', 'bedrag' => 100])],
+            ['subInv/i3', json_encode(['id' => 'i3', 'sid' => 's1', 'pid' => 'PD-2', 'nr' => 'F-3', 'bedrag' => 100])],
+            ['pdocs/d1', json_encode(['id' => 'd1', 'sid' => 's1', 'k' => 'dba', 'naam' => 'Modelovereenkomst (DBA)', 'status' => 'getekend', 'signedBy' => 'Piet Jansen', 'txt' => 'Andere tekst'])],
+            ['pdocs/d2', json_encode(['id' => 'd2', 'sid' => 's2', 'status' => 'getekend', 'signedBy' => 'Piet Jansen'])],
+            ['inkoop/BON-1', json_encode(['nr' => 'BON-1', 'bySub' => 's1', 'pid' => 'PD-1', 'bedrag' => 42.5, 'status' => 'goedgekeurd', 'lev' => 'Gamma'])],
+            ['inkoop/BON-2', json_encode(['nr' => 'BON-2', 'bySub' => 's1', 'pid' => 'PD-2', 'bedrag' => 10])],
+        ])->json();
+        $this->assertEqualsCanonicalizing(['subInv/i2', 'subInv/i3', 'pdocs/d2', 'inkoop/BON-2'], $res['rejected']);
+        $inv = $this->row('subInv/i1');
+        $this->assertSame('ingediend', $inv['st'], 'goedkeuren en betalen doet Renovion');
+        $this->assertArrayNotHasKey('betaalOp', $inv);
+        $this->assertArrayNotHasKey('url', $inv['file'], 'alleen bestanden uit de eigen opslag');
+        $this->assertSame('getekend', $this->row('pdocs/d1')['status']);
+        $this->assertSame('Tekst', $this->row('pdocs/d1')['txt'], 'de tekst van de overeenkomst verandert niet');
+        $this->assertSame('ontvangen', $this->row('inkoop/BON-1')['status'], 'een bon komt ter controle');
+
+        // na het aanmelden: een nieuw rekeningnummer alleen ter controle (pendingBank), niet direct
+        $sub = $this->row('subs/s1');
+        $this->sync($partner, [['subs/s1', json_encode([...$sub, 'iban' => 'NL99FRAU0000000001', 'pendingBank' => ['iban' => 'NL02BANK0000000002', 'd' => '2026-12-14'], 'foto' => 'data:x'])]]);
+        $this->assertSame('NL01BANK0123456789', $this->row('subs/s1')['iban']);
+        $this->assertSame('NL02BANK0000000002', $this->row('subs/s1')['pendingBank']['iban']);
+
+        // hij ziet alleen zijn eigen facturen, overeenkomsten en bonnen
+        $rows = collect($this->actingAs($partner)->getJson('/os/staat')->json('rows'))->mapWithKeys(fn ($r) => [$r[0] => $r[1]]);
+        $this->assertTrue($rows->has('subInv/i1') && $rows->has('pdocs/d1') && $rows->has('inkoop/BON-1'));
+        $this->assertFalse($rows->has('pdocs/d2') || $rows->has('subMail/m1'));
+    }
+
     public function test_een_partner_geeft_beschikbaarheid_door_stelt_vragen_en_dient_facturen_in(): void
     {
         $admin = $this->admin();

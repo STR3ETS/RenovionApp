@@ -66,6 +66,10 @@ Route::middleware(['auth', 'password.chosen', 'demo.space'])->group(function () 
             Route::post('/agents/ronde', [AiController::class, 'round'])->middleware('throttle:os-ai')->name('agents.round');
             Route::post('/werkbon-lezen', [AiController::class, 'readWorkOrder'])->middleware('throttle:os-ai')->name('workorder.read');
             Route::post('/offertetekst', [AiController::class, 'writeOffer'])->middleware('throttle:os-ai')->name('offer.write');
+            Route::post('/nova/intake', [AiController::class, 'intake'])->middleware('throttle:os-ai')->name('ai.intake');
+            Route::post('/nova/blok', [AiController::class, 'block'])->middleware('throttle:os-ai')->name('ai.block');
+            Route::post('/nova/offerte', [AiController::class, 'offer'])->middleware('throttle:os-ai')->name('ai.offer');
+            Route::post('/nova/bon', [AiController::class, 'receipt'])->middleware('throttle:os-ai')->name('ai.receipt');
         });
 
         // Elk scherm heeft een eigen adres (/projecten, /project-pd-2026-0001); de app kiest zelf het scherm.

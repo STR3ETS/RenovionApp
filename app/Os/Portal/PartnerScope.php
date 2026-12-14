@@ -19,13 +19,20 @@ use App\Os\Layout;
  * hij vragen (partnerVragen) en dient hij facturen in (partnerFact). Daarvan
  * ziet hij alleen wat van zijn eigen bedrijf is; koppelen aan een project,
  * antwoorden en goedkeuren doet Renovion.
+ *
+ * Sinds ronde 39 (prototype van 10 december 2026): facturen gaan via subInv (indienen, daarna is de route van
+ * Renovion), overeenkomsten die Renovion aanbiedt staan in pdocs (de partner tekent ze), en een nieuw
+ * rekeningnummer zet hij klaar in pendingBank; Renovion controleert het en zet het pas dan in iban/giban.
  */
 final class PartnerScope
 {
     private const WHOLE_READ = ['v', 'seq', 'prefs', 'autoInit'];
 
     /** Wat Renovion over een partner beslist; dat past hij zelf niet aan. */
-    private const SUB_LOCKED = ['keurmerk', 'blocked', 'blockReden', 'rating', 'checks', 'idCheck', 'raam', 'opdrachten', 'empId', 'tarief'];
+    private const SUB_LOCKED = ['keurmerk', 'blocked', 'blockReden', 'rating', 'checks', 'idCheck', 'raam', 'opdrachten', 'empId', 'tarief', 'tariefUit'];
+
+    /** Bankgegevens: tijdens het aanmelden vult de partner ze zelf in, daarna alleen via pendingBank (controle door Renovion). */
+    private const SUB_BANK = ['iban', 'giban'];
 
     /** Velden van een werkbon die de partner zelf invult. */
     /** Wat de partner zelf in het portaal aanlevert: één regel per bericht, altijd met zijn eigen bedrijf in `sub`. */
@@ -100,6 +107,8 @@ final class PartnerScope
                 'emps' => $keys,
                 'werkbonnen' => null,
                 'partnerBesch', 'partnerVragen', 'partnerFact' => $this->ownKeys($collection, $scope['sid']),
+                'subInv', 'pdocs' => $this->ownKeys($collection, $scope['sid'], 'sid'),
+                'inkoop' => $this->ownKeys($collection, $scope['sid'], 'bySub'),
                 default => [],
             };
             if ($visible === null) {
@@ -118,7 +127,9 @@ final class PartnerScope
             'blocks' => in_array($key, $scope['blocks'], true) ? $value : null,
             'klus' => in_array($key, $scope['blocks'], true) ? $value : null,
             'projects' => in_array($key, $scope['pids'], true) ? Json::encode($this->project($item)) : null,
-            'emps' => $key === $scope['person'] ? $value : Json::encode($this->pick($item, self::EMP_FIELDS, ['certs' => [], 'afwezig' => []])),
+            'emps' => $key === $scope['person'] ? $value : Json::encode($this->pick($item, $scope['sid'] && is_object($item) && ($item->sub ?? null) === $scope['sid'] ? [...self::EMP_FIELDS, 'sub', 'certs'] : self::EMP_FIELDS, ['certs' => [], 'afwezig' => []])),
+            'subInv', 'pdocs' => $scope['sid'] && is_object($item) && ($item->sid ?? null) === $scope['sid'] ? $value : null,
+            'inkoop' => $scope['sid'] && is_object($item) && ($item->bySub ?? null) === $scope['sid'] ? $value : null,
             'partnerBesch', 'partnerVragen', 'partnerFact' => $scope['sid'] && is_object($item) && ($item->sub ?? null) === $scope['sid'] ? $value : null,
             default => null,
         };
@@ -151,7 +162,7 @@ final class PartnerScope
                 // naar "in beoordeling". Het tarief bepaalt altijd Renovion, ook tijdens het aanmelden.
                 $onboarding = ($prev->keurmerk ?? null) === 'nieuw';
                 $done = $onboarding && ($item->keurmerk ?? null) === 'beoordeling' && Json::get($item, 'inv.done') === true;
-                foreach (self::SUB_LOCKED as $field) {
+                foreach ($onboarding ? self::SUB_LOCKED : [...self::SUB_LOCKED, ...self::SUB_BANK] as $field) {
                     if (property_exists($prev, $field)) {
                         $item->{$field} = $prev->{$field};
                     } else {
@@ -189,6 +200,23 @@ final class PartnerScope
 
             case 'klus':
                 return in_array($key, $scope['blocks'], true);
+
+            case 'emps':
+                // Certificaten van zijn eigen vakmensen houdt de partner zelf bij; de rest van een vakman is van Renovion.
+                if (! is_object($prev) || ! is_object($item) || ! ($key === $scope['person'] || ($scope['sid'] && ($prev->sub ?? null) === $scope['sid']))) {
+                    return false;
+                }
+
+                return Json::encode(Json::onlyFields($prev, $item, ['certs']));
+
+            case 'subInv':
+                return $prev === null ? $this->invoice($scope, $key, $item) : false;
+
+            case 'pdocs':
+                return $this->signDoc($scope, $prev, $item);
+
+            case 'inkoop':
+                return $prev === null ? $this->receipt($scope, $key, $item) : false;
 
             case 'partnerBesch':
             case 'partnerVragen':
@@ -273,16 +301,86 @@ final class PartnerScope
         ], fn ($v) => $v !== ''));
     }
 
-    /** @return list<string> de sleutels in een eigen collectie die van dit partnerbedrijf zijn */
-    private function ownKeys(string $collection, ?string $sid): array
+    /** Een nieuwe factuur van de partner: altijd van zijn eigen bedrijf, op een eigen klus, met status ingediend. */
+    private function invoice(array $scope, string $key, mixed $item): bool|string
     {
-        if (! $sid || ! in_array($collection, self::OWN, true)) {
+        $sid = $scope['sid'];
+        if (! $sid || ! is_object($item) || (string) ($item->id ?? '') !== $key || ($item->sid ?? null) !== $sid) {
+            return false;
+        }
+        $text = fn (mixed $v, int $max) => mb_substr(trim((string) (is_scalar($v) ? $v : '')), 0, $max);
+        $pid = $text($item->pid ?? '', 40);
+        if (! is_numeric($item->bedrag ?? null) || (float) $item->bedrag <= 0 || $text($item->nr ?? '', 60) === '' || ($pid !== '' && ! in_array($pid, $scope['pids'], true))) {
+            return false;
+        }
+        $today = now()->toDateString();
+        $file = null;
+        if (is_object($item->file ?? null)) {
+            $url = $text($item->file->url ?? '', 200);
+            $file = array_filter(['naam' => $text($item->file->naam ?? '', 200), 'size' => is_numeric($item->file->size ?? null) ? (int) $item->file->size : null, 'url' => str_starts_with($url, '/os/bestanden/') ? $url : null], fn ($v) => $v !== null && $v !== '');
+        }
+        $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($item->d ?? '')) === 1 ? (string) $item->d : $today;
+
+        return Json::encode(array_filter([
+            'id' => $key, 'sid' => $sid, 'pid' => $pid, 'nr' => $text($item->nr, 60), 'd' => $d, 'in' => $today,
+            'bedrag' => round((float) $item->bedrag, 2), 'verlegd' => (bool) ($item->verlegd ?? true), 'oms' => $text($item->oms ?? '', 300),
+            'file' => $file ?: null, 'bron' => 'portal', 'st' => 'ingediend',
+            'log' => [['st' => 'ingediend', 'd' => $today, 'door' => $text(Json::get($item, 'log.0.door') ?? '', 120), 'txt' => 'Ingediend via partnerportaal']],
+        ], fn ($v) => $v !== null && $v !== ''));
+    }
+
+    /** Een bon die de partner inlevert (ronde 39w): komt ter controle bij de projectleider, op een eigen klus. */
+    private function receipt(array $scope, string $key, mixed $item): bool|string
+    {
+        $sid = $scope['sid'];
+        if (! $sid || ! is_object($item) || (string) ($item->nr ?? '') !== $key || ($item->bySub ?? null) !== $sid || ! in_array((string) ($item->pid ?? ''), $scope['pids'], true)
+            || ! is_numeric($item->bedrag ?? null) || (float) $item->bedrag <= 0) {
+            return false;
+        }
+        $text = fn (mixed $v, int $max) => mb_substr(trim((string) (is_scalar($v) ? $v : '')), 0, $max);
+        $today = now()->toDateString();
+        $file = null;
+        if (is_object($item->file ?? null)) {
+            $url = $text($item->file->url ?? '', 200);
+            $file = array_filter(['naam' => $text($item->file->naam ?? '', 200), 'size' => is_numeric($item->file->size ?? null) ? (int) $item->file->size : null, 'url' => str_starts_with($url, '/os/bestanden/') ? $url : null], fn ($v) => $v !== null && $v !== '');
+        }
+
+        return Json::encode(array_filter([
+            'nr' => $key, 'lev' => $text($item->lev ?? '', 120), 'pid' => (string) $item->pid, 'po' => '', 'datum' => $today, 'verval' => now()->addDays(30)->toDateString(),
+            'bedrag' => round((float) $item->bedrag, 2), 'status' => 'ontvangen', 'soort' => in_array($item->soort ?? 'm', ['m', 'e', 'v', 'o'], true) ? ($item->soort ?? 'm') : 'm',
+            'ch' => '', 'file' => $file ?: null, 'bySub' => $sid, 'door' => $text($item->door ?? '', 120), 'oms' => $text($item->oms ?? '', 300),
+        ], fn ($v) => $v !== null));
+    }
+
+    /** Een aangeboden overeenkomst tekenen: alleen van aangeboden naar getekend, met naam, datum en tijd. */
+    private function signDoc(array $scope, mixed $prev, mixed $item): bool|string
+    {
+        if (! $scope['sid'] || ! is_object($prev) || ! is_object($item) || ($prev->sid ?? null) !== $scope['sid'] || ($prev->status ?? null) !== 'aangeboden' || ($item->status ?? null) !== 'getekend') {
+            return false;
+        }
+        $naam = mb_substr(trim((string) (is_scalar($item->signedBy ?? null) ? $item->signedBy : '')), 0, 120);
+        if ($naam === '') {
+            return false;
+        }
+        $out = clone $prev;
+        $out->status = 'getekend';
+        $out->signedBy = $naam;
+        $out->signedAt = now()->toDateString();
+        $out->sigT = mb_substr((string) (is_scalar($item->sigT ?? null) ? $item->sigT : ''), 0, 8);
+
+        return Json::encode($out);
+    }
+
+    /** @return list<string> de sleutels in een eigen collectie die van dit partnerbedrijf zijn */
+    private function ownKeys(string $collection, ?string $sid, string $field = 'sub'): array
+    {
+        if (! $sid || ! in_array($collection, [...self::OWN, 'subInv', 'pdocs', 'inkoop'], true)) {
             return [];
         }
         $keys = [];
         foreach (OsRow::query()->where('collection', $collection)->whereNotNull('value')->where('path', 'not like', '%/#order')->get(['path', 'value']) as $row) {
             $x = Json::decode($row->value);
-            if (is_object($x) && ($x->sub ?? null) === $sid) {
+            if (is_object($x) && ($x->{$field} ?? null) === $sid) {
                 $keys[] = (string) Layout::keyOf($row->path);
             }
         }

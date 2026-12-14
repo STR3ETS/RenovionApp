@@ -248,4 +248,18 @@ class OsAiTest extends TestCase
         $this->actingAs($this->admin)->postJson('/os/nova', ['vraag' => 'Hoi'])->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'ANTHROPIC_API_KEY'));
         $this->assertSame(UserRole::Admin, Agents::systemUser()->role);
     }
+    public function test_nova_bij_intake_offerte_en_bon_alleen_voor_kantoor_en_eerlijk_zonder_sleutel(): void
+    {
+        config(['services.anthropic.key' => null]);
+        $partner = User::factory()->create(['role' => UserRole::Onderaannemer]);
+        $blokken = [['id' => 'b1', 'naam' => 'Inleiding', 'tekst' => 'Beste klant']];
+
+        $this->actingAs($partner)->postJson('/os/nova/blok', ['project' => 'PD-1', 'modus' => 'spelling', 'tekst' => 'x'])->assertForbidden();
+        $this->actingAs($partner)->postJson('/os/nova/bon', ['project' => 'PD-1', 'type' => 'image/png', 'data' => 'x'])->assertForbidden();
+        $this->actingAs($this->admin)->postJson('/os/nova/blok', ['project' => 'PD-1', 'modus' => 'onzin', 'tekst' => 'x'])->assertUnprocessable();
+        $this->actingAs($this->admin)->postJson('/os/nova/intake', ['project' => 'PD-1', 'bron' => 'Spraakmemo', 'tekst' => 'Ze willen een inloopdouche.'])->assertStatus(503);
+        $this->actingAs($this->admin)->postJson('/os/nova/blok', ['project' => 'PD-1', 'modus' => 'netjes', 'tekst' => 'Beste klant'])->assertStatus(503);
+        $this->actingAs($this->admin)->postJson('/os/nova/offerte', ['project' => 'PD-1', 'modus' => 'scan', 'blokken' => $blokken])->assertStatus(503);
+        $this->actingAs($this->admin)->postJson('/os/nova/bon', ['project' => 'PD-1', 'type' => 'image/png', 'data' => 'eA=='])->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'ANTHROPIC_API_KEY'));
+    }
 }

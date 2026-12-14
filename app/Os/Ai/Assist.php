@@ -1,0 +1,228 @@
+<?php
+
+namespace App\Os\Ai;
+
+use Anthropic\Client;
+use App\Models\User;
+
+/**
+ * Nova bij de onderdelen van ronde 37-39 van het prototype. Het prototype deed dit met vaste regels in de browser;
+ * hier doet Claude het. Alles is een voorstel: de gebruiker vinkt aan, past aan of zet terug.
+ *
+ *  - intake():  intakevelden uit een spraakmemo, gesprek, mail, document of de onderschriften bij foto's
+ *  - block():   één offerteblok verbeteren (spelling, zinsbouw, netjes, korter ...) met de lijst van wijzigingen
+ *  - offer():   de toon van alle tekstblokken van een offerte (persoonlijker, je-vorm ...)
+ *  - scan():    een offerte nalopen: taalfouten en wat niet klopt met de begroting
+ *  - receipt(): een bon of inkoopfactuur lezen (foto of pdf)
+ */
+final class Assist
+{
+    public const INTAKE_FIELDS = [
+        'wensen' => 'Wensen en gewenst resultaat', 'situatie' => 'Bestaande situatie', 'afmetingen' => 'Afmetingen',
+        'aandacht' => 'Bouwkundige aandachtspunten', 'bereikbaarheid' => 'Bereikbaarheid', 'vergunning' => 'Vergunningen / onderzoeken',
+        'budget' => 'Budgetindicatie', 'startWens' => 'Gewenste start',
+    ];
+
+    public const BLOCK_MODES = ['spelling', 'zinsbouw', 'netjes', 'korter', 'langer', 'persoonlijker', 'zakelijker', 'vrij'];
+
+    public const OFFER_MODES = ['persoonlijker', 'zakelijker', 'korter', 'warmer', 'overtuigender', 'je', 'u', 'vrij'];
+
+    private const STYLE = 'Je werkt voor Renovion Groep BV, een renovatiebedrijf in Arnhem (stucwerk, schilderwerk, tegelwerk, badkamers, complete renovaties). Schrijf in het Nederlands. Verzin geen prijzen, datums, garantietermijnen, merken of andere feiten die niet in de gegevens staan. Geen middelpunt (·) en geen lange gedachtestreepjes.';
+
+    /** @return array{velden: array<string, string>, twijfel: string} */
+    public function intake(User $user, string $projectId, string $bron, string $text): array
+    {
+        $p = $this->project($user, $projectId);
+        $props = [];
+        foreach (self::INTAKE_FIELDS as $k => $label) {
+            $props[$k] = ['type' => 'string', 'description' => $label.'. Leeg als de bron er niets over zegt.'];
+        }
+        $schema = ['type' => 'object', 'properties' => [
+            'velden' => ['type' => 'object', 'properties' => $props, 'required' => array_keys($props), 'additionalProperties' => false],
+            'twijfel' => ['type' => 'string', 'description' => 'Wat onduidelijk was of nagevraagd moet worden; leeg als alles duidelijk is'],
+        ], 'required' => ['velden', 'twijfel'], 'additionalProperties' => false];
+
+        $data = $this->ask(
+            self::STYLE.' Je vult de intake van een renovatieproject in uit wat de medewerker bij de klant opnam. Zet per veld alleen wat de bron daarover zegt, in korte zakelijke zinnen. Laat een veld leeg als de bron er niets over zegt.',
+            "Project: {$p['naam']} ({$p['type']})\nBestaande intake: ".json_encode($p['intake'] ?? new \stdClass, JSON_UNESCAPED_UNICODE)."\n\nBron ({$bron}):\n{$text}",
+            $schema, 2500,
+        );
+
+        return ['velden' => array_filter(array_map(fn ($v) => trim((string) $v), (array) ($data['velden'] ?? [])), fn ($v) => $v !== ''), 'twijfel' => trim((string) ($data['twijfel'] ?? ''))];
+    }
+
+    /** @return array{tekst: string, titel: string, wijzigingen: list<array{oud: string, nieuw: string}>, wat: string} */
+    public function block(User $user, string $projectId, string $mode, string $instruction, string $blockName, string $title, string $text): array
+    {
+        $p = $this->project($user, $projectId);
+        $task = match ($mode) {
+            'spelling' => 'Verbeter alleen spelling, grammatica, leestekens en hoofdletters. Verander verder niets aan de inhoud of de stijl.',
+            'zinsbouw' => 'Verbeter de zinsbouw: splits te lange zinnen, haal vulwoorden weg en maak het vloeiend. Behoud alle inhoud.',
+            'netjes' => 'Maak de tekst netjes: spelling, grammatica, zinsbouw, afkortingen voluit en consequent in de u-vorm. Behoud alle inhoud.',
+            'korter' => 'Maak de tekst korter en krachtiger. Behoud alle afspraken en feiten.',
+            'langer' => 'Vul de tekst aan met één of twee nuttige zinnen of punten die passen bij dit onderdeel en dit project. Verzin geen feiten.',
+            'persoonlijker' => 'Maak de tekst persoonlijker voor deze klant, met wat de klant in de intake vertelde.',
+            'zakelijker' => 'Maak de tekst zakelijker en formeler, in de u-vorm, zonder uitroeptekens.',
+            default => 'Opdracht van de gebruiker: '.$instruction,
+        };
+        $schema = ['type' => 'object', 'properties' => [
+            'tekst' => ['type' => 'string', 'description' => 'De nieuwe tekst. Zelfde opmaak als de huidige: alinea\'s gescheiden door een lege regel, opsommingen als regels die beginnen met "• ", bij afspraken en voorwaarden regels met "titel | tekst | status".'],
+            'titel' => ['type' => 'string', 'description' => 'De titel, verbeterd als dat nodig was, anders ongewijzigd'],
+            'wijzigingen' => ['type' => 'array', 'description' => 'De belangrijkste wijzigingen, hooguit 12', 'items' => ['type' => 'object', 'properties' => [
+                'oud' => ['type' => 'string'], 'nieuw' => ['type' => 'string'],
+            ], 'required' => ['oud', 'nieuw'], 'additionalProperties' => false]],
+            'wat' => ['type' => 'string', 'description' => 'In één korte zin wat je deed'],
+        ], 'required' => ['tekst', 'titel', 'wijzigingen', 'wat'], 'additionalProperties' => false];
+
+        $data = $this->ask(
+            self::STYLE.' Je verbetert één onderdeel van een offerte. Schrijf warm maar zakelijk, concreet en zonder grote woorden. Is er niets te verbeteren, geef dan dezelfde tekst terug en een lege lijst wijzigingen.',
+            "Onderdeel: {$blockName}\nTitel: {$title}\nProject: ".$this->context($user, $p)."\n\nHuidige tekst:\n".($text !== '' ? $text : '(leeg)')."\n\nOpdracht: {$task}",
+            $schema, 4000,
+        );
+
+        return [
+            'tekst' => trim((string) ($data['tekst'] ?? '')), 'titel' => trim((string) ($data['titel'] ?? $title)),
+            'wijzigingen' => array_values(array_slice(array_filter((array) ($data['wijzigingen'] ?? []), 'is_array'), 0, 12)),
+            'wat' => trim((string) ($data['wat'] ?? '')),
+        ];
+    }
+
+    /**
+     * @param  list<array{id: string, naam: string, tekst: string}>  $blocks
+     * @return array{blokken: list<array{id: string, tekst: string}>, wat: string}
+     */
+    public function offer(User $user, string $projectId, string $mode, string $instruction, array $blocks): array
+    {
+        $p = $this->project($user, $projectId);
+        $task = match ($mode) {
+            'persoonlijker' => 'Maak de offerte persoonlijker voor deze klant (vooral inleiding en aanpak), met wat de klant in de intake vertelde.',
+            'zakelijker' => 'Maak de toon zakelijker en compacter: u-vorm, geen uitroeptekens, geen overbodige bijvoeglijke naamwoorden.',
+            'korter' => 'Kort alle teksten in tot de kern. Behoud alle afspraken en feiten.',
+            'warmer' => 'Maak de toon warmer en hartelijker, vooral in de inleiding en de aanpak.',
+            'overtuigender' => 'Maak de offerte overtuigender: benadruk zekerheden die al in de tekst of de gegevens staan (vaste prijs, één aanspreekpunt, meerwerk alleen na akkoord). Verzin niets.',
+            'je' => 'Zet alle teksten in de je-vorm.',
+            'u' => 'Zet alle teksten in de u-vorm.',
+            default => 'Opdracht van de gebruiker voor de hele offerte: '.$instruction.'. Moet er een nieuw onderwerp bij, zet dat dan in het onderdeel waar het het best past.',
+        };
+        $schema = ['type' => 'object', 'properties' => [
+            'blokken' => ['type' => 'array', 'description' => 'Alleen de onderdelen die je veranderde', 'items' => ['type' => 'object', 'properties' => [
+                'id' => ['type' => 'string'], 'tekst' => ['type' => 'string'],
+            ], 'required' => ['id', 'tekst'], 'additionalProperties' => false]],
+            'wat' => ['type' => 'string', 'description' => 'In één korte zin wat je deed'],
+        ], 'required' => ['blokken', 'wat'], 'additionalProperties' => false];
+
+        $data = $this->ask(
+            self::STYLE.' Je past de toon van een hele offerte aan. Houd de opmaak van elk onderdeel aan (lege regel tussen alinea\'s, "• " voor opsommingen, "titel | tekst | status" bij afspraken en voorwaarden).',
+            'Project: '.$this->context($user, $p)."\n\nOnderdelen:\n".json_encode($blocks, JSON_UNESCAPED_UNICODE)."\n\nOpdracht: {$task}",
+            $schema, 8000,
+        );
+        $ids = array_column($blocks, 'id');
+
+        return [
+            'blokken' => array_values(array_filter((array) ($data['blokken'] ?? []), fn ($b) => is_array($b) && in_array($b['id'] ?? null, $ids, true))),
+            'wat' => trim((string) ($data['wat'] ?? '')),
+        ];
+    }
+
+    /**
+     * @param  list<array{id: string, naam: string, tekst: string}>  $blocks
+     * @return list<array{id: string, soort: string, melding: string, oud: string, nieuw: string}>
+     */
+    public function scan(User $user, string $projectId, array $blocks, array $begroting): array
+    {
+        $p = $this->project($user, $projectId);
+        $schema = ['type' => 'object', 'properties' => ['meldingen' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+            'id' => ['type' => 'string', 'description' => 'Id van het onderdeel'],
+            'soort' => ['type' => 'string', 'enum' => ['taal', 'begroting', 'bedrag', 'naam', 'leeg', 'overig']],
+            'melding' => ['type' => 'string', 'description' => 'Wat er mis is, in één korte zin'],
+            'oud' => ['type' => 'string', 'description' => 'Bij taal: het foute stuk tekst precies zoals het er staat; anders leeg'],
+            'nieuw' => ['type' => 'string', 'description' => 'Bij taal: de verbetering; anders leeg'],
+        ], 'required' => ['id', 'soort', 'melding', 'oud', 'nieuw'], 'additionalProperties' => false]]], 'required' => ['meldingen'], 'additionalProperties' => false];
+
+        $data = $this->ask(
+            self::STYLE.' Je loopt een offerte na voordat hij naar de klant gaat. Meld: taal- en typefouten en dubbele woorden (soort taal, met oud en nieuw), werk dat in de tekst staat maar niet in de begroting (begroting), bedragen die niet kloppen met de begroting (bedrag), namen van een andere klant (naam) en lege invulvelden of placeholders (leeg). Meld alleen echte problemen.',
+            'Project: '.$this->context($user, $p)."\nBegroting: ".json_encode($begroting, JSON_UNESCAPED_UNICODE)."\n\nOnderdelen:\n".json_encode($blocks, JSON_UNESCAPED_UNICODE),
+            $schema, 6000,
+        );
+        $ids = array_column($blocks, 'id');
+
+        return array_values(array_slice(array_filter((array) ($data['meldingen'] ?? []), fn ($m) => is_array($m) && in_array($m['id'] ?? null, $ids, true)), 0, 40));
+    }
+
+    /** @return array<string, mixed> */
+    public function receipt(User $user, string $projectId, string $mediaType, string $base64): array
+    {
+        if (! in_array($mediaType, ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'], true)) {
+            throw new AiUnavailable('Dit bestand kan niet worden gelezen. Gebruik een foto (jpg of png) of een pdf.');
+        }
+        $p = $this->project($user, $projectId);
+        $chapters = implode("\n", array_map(fn ($c) => trim(($c['code'] ?? '').' '.($c['name'] ?? '')), (array) (($p['begroting']['chapters'] ?? []))));
+        $file = $mediaType === 'application/pdf'
+            ? ['type' => 'document', 'source' => ['type' => 'base64', 'mediaType' => 'application/pdf', 'data' => $base64]]
+            : ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => $mediaType, 'data' => $base64]];
+        $num = ['type' => ['number', 'null']];
+        $schema = ['type' => 'object', 'properties' => [
+            'leverancier' => ['type' => 'string'], 'factuurnummer' => ['type' => 'string'], 'datum' => ['type' => ['string', 'null'], 'description' => 'JJJJ-MM-DD'],
+            'excl' => $num + ['description' => 'Bedrag excl. btw'], 'btw' => $num, 'totaal' => $num + ['description' => 'Bedrag incl. btw'],
+            'regels' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['omschrijving' => ['type' => 'string'], 'bedrag' => $num], 'required' => ['omschrijving', 'bedrag'], 'additionalProperties' => false]],
+            'soort' => ['type' => 'string', 'enum' => ['m', 'o', 'e', 'v'], 'description' => 'm materiaal, o onderaanneming, e materieel (huur), v overig'],
+            'hoofdstuk' => ['type' => 'string', 'description' => 'Het best passende hoofdstuk uit de lijst, precies zoals het er staat, of leeg'],
+            'twijfel' => ['type' => 'string', 'description' => 'Wat slecht leesbaar of onzeker was'],
+        ], 'required' => ['leverancier', 'factuurnummer', 'datum', 'excl', 'btw', 'totaal', 'regels', 'soort', 'hoofdstuk', 'twijfel'], 'additionalProperties' => false];
+
+        return $this->ask(
+            self::STYLE.' Je leest een bon of inkoopfactuur voor de kosten van een project. Neem alleen over wat er echt staat.',
+            [$file, ['type' => 'text', 'text' => "Project: {$p['naam']}\nHoofdstukken van de begroting:\n".($chapters ?: '(geen)')."\n\nLees deze bon of factuur uit."]],
+            $schema, 3000,
+        );
+    }
+
+    private function project(User $user, string $projectId): array
+    {
+        if (! Claude::enabled()) {
+            throw new AiUnavailable('Nova heeft nog geen AI-sleutel (ANTHROPIC_API_KEY).');
+        }
+        $p = (new StateReader($user))->project($projectId);
+        if (! $p) {
+            throw new AiUnavailable('Dit project is niet gevonden.');
+        }
+
+        return $p + ['naam' => '', 'type' => ''];
+    }
+
+    private function context(User $user, array $p): string
+    {
+        $state = new StateReader($user);
+        $c = $state->client($p['clientId'] ?? null) ?? [];
+
+        return json_encode([
+            'project' => $p['naam'] ?? '', 'soort_werk' => $p['type'] ?? '', 'adres' => trim(($p['adres'] ?? '').', '.($p['plaats'] ?? ''), ', '),
+            'klant' => $c['naam'] ?? '', 'contactpersoon' => $c['contact'] ?? '', 'zakelijk' => ($c['soort'] ?? '') === 'Zakelijk',
+            'intake' => $p['intake'] ?? [], 'projectleider' => $state->personName($p['leider'] ?? null),
+        ], JSON_UNESCAPED_UNICODE);
+    }
+
+    /** @param  string|array  $content */
+    private function ask(string $system, string|array $content, array $schema, int $maxTokens): array
+    {
+        try {
+            $message = (new Client(apiKey: (string) config('services.anthropic.key')))->messages->create(
+                model: Claude::model(),
+                maxTokens: $maxTokens,
+                system: $system,
+                outputConfig: ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]],
+                messages: [['role' => 'user', 'content' => $content]],
+            );
+        } catch (\Throwable $e) {
+            report($e);
+            throw new AiUnavailable('Nova kon dit nu niet doen. Probeer het zo opnieuw.', previous: $e);
+        }
+        foreach ($message->content as $block) {
+            if ($block->type === 'text' && is_array($data = json_decode($block->text, true))) {
+                return $data;
+            }
+        }
+
+        throw new AiUnavailable('Nova kon dit nu niet doen. Probeer het zo opnieuw.');
+    }
+}
