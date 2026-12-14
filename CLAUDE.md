@@ -111,7 +111,7 @@ Bron: `renovion-os-boyd.zip` (één `index.html`) en het document "Renovion OS �
 
 ### Een nieuwe versie van het prototype
 
-Er is geen automatische samenvoeging: `app.js` is het prototype plus de aanpassingen hierboven. Bij een nieuwe versie van Raphael: zoek de verschillen tussen de oude en nieuwe HTML en neem die per scherm over in `app.js`/`os.css`. Vervang daarbij "Renovion OS" door "Renovion Groep" (zie Bewuste afwijkingen). Een nieuwe begrotingstool: vervang `public/os/begtool.html` en zet de drie kleine aanpassingen terug (status "Opgeslagen in het dossier", geen `initShared()` als hij ingebed is).
+Er is geen automatische samenvoeging: `app.js` is het prototype plus de aanpassingen hierboven. Bij een nieuwe versie van Raphael: zoek de verschillen tussen de oude en nieuwe HTML en neem die per scherm over in `app.js`/`os.css`. Vervang daarbij "Renovion OS" door "Renovion Groep" (zie Bewuste afwijkingen). Een nieuwe begrotingstool: vervang `public/os/begtool.html` en zet de drie kleine aanpassingen terug (status "Opgeslagen in het dossier", geen `initShared()` als hij ingebed is), plus `window.__begApi` en de scripts onderaan (zoeken per paragraaf en "Importeren met Nova": een pdf, foto of geplakte tekst wordt via `__osBeg.aiRead` en `POST /os/nova/begroting` (`Assist::budget`) omgezet naar hoofdstukken, regels en opties).
 
 ## Nova en de agents (echte AI)
 
