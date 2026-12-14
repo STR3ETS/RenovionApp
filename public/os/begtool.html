@@ -2682,12 +2682,14 @@ addEventListener('click',async e=>{ const b=e.target.closest&&e.target.closest('
     const M=A.model, uid=A.uid; const prev=JSON.parse(JSON.stringify({chapters:M.chapters,options:M.options}));
     const N=v=>Math.max(0,+v||0);
     const chs=(r.hoofdstukken||[]).filter(h=>(h.regels||[]).length).map((h,i)=>({id:uid(),code:String(h.code||'').trim()||String((i+1)*10),name:String(h.naam||'Hoofdstuk').trim(),open:true,
-      pars:[{id:uid(),code:'.01',name:'Algemeen',lines:h.regels.map(l=>({id:uid(),t:'line',d:String(l.omschrijving||'').trim(),q:N(l.hoeveelheid),u:String(l.eenheid||'').trim(),n:N(l.uren_per_eenheid),m:N(l.materiaal_per_eenheid),e:N(l.materieel_per_eenheid),o:N(l.onderaanneming_per_eenheid),v:N(l.vast_bedrag),r:null}))}]}));
+      pars:[{id:uid(),code:'.01',name:'Algemeen',lines:h.regels.flatMap(l=>[{id:uid(),t:'line',d:String(l.omschrijving||'').trim(),q:N(l.hoeveelheid),u:String(l.eenheid||'').trim(),n:N(l.uren_per_eenheid),m:N(l.materiaal_per_eenheid),e:N(l.materieel_per_eenheid),o:N(l.onderaanneming_per_eenheid),v:N(l.vast_bedrag),r:null},
+        /* de punten onder een post in het document: tekstregels eronder, zoals in de pdf */
+        ...(Array.isArray(l.toelichting)?l.toelichting:[]).map(t=>String(t||'').replace(/^[•\-–]\s*/,'').trim()).filter(Boolean).map(t=>({id:uid(),t:'text',d:t}))])}]}));
     if(!chs.length) throw new Error('Nova vond in dit document geen begrotingsregels.');
     M.chapters=chs;
     const opts=(r.opties||[]).filter(o=>String(o.omschrijving||'').trim());
     if(opts.length) M.options=opts.map(o=>({id:uid(),d:String(o.omschrijving).trim(),t:String(o.toelichting||'').trim(),q:N(o.hoeveelheid)||1,u:String(o.eenheid||'').trim()||'post',p:N(o.prijs),s:'optie'}));
-    A.renderAll(); A.save(); const k=A.calc(); const n=chs.reduce((s,c)=>s+c.pars[0].lines.length,0);
+    A.renderAll(); A.save(); const k=A.calc(); const n=chs.reduce((s,c)=>s+c.pars[0].lines.filter(l=>l.t==='line').length,0);
     m.className='msg'; m.innerHTML=''; const lines=[`Ingelezen: ${chs.length} hoofdstukken, ${n} regels${opts.length?`, ${opts.length} opties`:''}.`,
       r.totaal_excl?`Totaal in het document: ${F(r.totaal_excl)} excl. btw. In de begroting nu: ${F(k.excl)} excl. btw, met onze opslagen (algemene kosten, winst en risico).`:`In de begroting nu: ${F(k.excl)} excl. btw, met onze opslagen.`,
       r.opmerkingen?'Nova: '+String(r.opmerkingen).replace(/(uren|materiaal|materieel|onderaanneming)_per_eenheid/g,'$1 per eenheid').replace(/vast_bedrag/g,'vast bedrag'):'', 'Controleer de regels en prijzen voordat de begroting naar controle gaat.'].filter(Boolean);

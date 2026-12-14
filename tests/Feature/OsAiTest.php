@@ -132,7 +132,7 @@ class OsAiTest extends TestCase
     public function test_nova_zet_een_hele_begroting_neer_uit_een_geplakt_document(): void
     {
         $hoofdstukken = [
-            ['code' => '1', 'naam' => 'Sloop', 'regels' => [['omschrijving' => 'Slopen badkamer', 'hoeveelheid' => 1, 'eenheid' => 'post', 'uren_per_eenheid' => 16], ['omschrijving' => '']]],
+            ['code' => '1', 'naam' => 'Sloop', 'regels' => [['omschrijving' => 'Slopen badkamer', 'toelichting' => ['• Tegels verwijderen', 'Afvoer naar container', ' '], 'hoeveelheid' => 1, 'eenheid' => 'post', 'uren_per_eenheid' => 16], ['omschrijving' => '']]],
             ['code' => '2', 'naam' => 'Tegelwerk', 'regels' => [['omschrijving' => 'Wandtegels', 'hoeveelheid' => 24, 'eenheid' => 'm²', 'uren_per_eenheid' => 1.1, 'materiaal_per_eenheid' => 38.5]]],
             ['naam' => 'Leeg', 'regels' => []],
         ];
@@ -143,6 +143,7 @@ class OsAiTest extends TestCase
         $p = $this->row('projects/PD-1');
         $this->assertSame(['Sloop', 'Tegelwerk'], array_column($p['begroting']['chapters'], 'name'));
         $this->assertSame(38.5, $p['begroting']['chapters'][1]['pars'][0]['lines'][0]['m']);
+        $this->assertSame([['line', 'Slopen badkamer'], ['text', 'Tegels verwijderen'], ['text', 'Afvoer naar container']], array_map(fn ($l) => [$l['t'], $l['d']], $p['begroting']['chapters'][0]['pars'][0]['lines']));
         $this->assertSame('Tegels verwijderen', $p['begrotingArchief'][0]['begroting']['chapters'][0]['pars'][0]['lines'][0]['d']);
 
         // zonder begroting maakt Nova er een, met een lopend nummer

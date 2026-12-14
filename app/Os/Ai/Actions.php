@@ -94,7 +94,8 @@ final class Actions
                                 'hoofdstukken' => ['type' => 'array', 'description' => 'Alleen bij begroting_vervangen', 'items' => ['type' => 'object', 'properties' => [
                                     'code' => ['type' => 'string'], 'naam' => ['type' => 'string'],
                                     'regels' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
-                                        'omschrijving' => ['type' => 'string'], 'hoeveelheid' => ['type' => 'number'], 'eenheid' => ['type' => 'string'],
+                                        'omschrijving' => ['type' => 'string', 'description' => 'Titel van de post'], 'toelichting' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'De punten onder de post, elk apart'],
+                                        'hoeveelheid' => ['type' => 'number'], 'eenheid' => ['type' => 'string'],
                                         'uren_per_eenheid' => ['type' => 'number'], 'materiaal_per_eenheid' => ['type' => 'number'], 'materieel_per_eenheid' => ['type' => 'number'],
                                         'onderaanneming_per_eenheid' => ['type' => 'number'], 'vast_bedrag' => ['type' => 'number'],
                                     ], 'required' => ['omschrijving']]],
@@ -319,6 +320,13 @@ final class Actions
             foreach ((array) ($h['regels'] ?? []) as $r) {
                 if (is_array($r) && trim((string) ($r['omschrijving'] ?? '')) !== '') {
                     $lines[] = self::fillLine(['id' => $this->id('l'), 't' => 'line', 'd' => '', 'q' => 1, 'u' => 'post', 'n' => 0, 'm' => 0, 'e' => 0, 'o' => 0, 'v' => 0, 'r' => null], $r);
+                    // De punten onder een post (zoals in de pdf) als tekstregels eronder
+                    foreach ((array) ($r['toelichting'] ?? []) as $t) {
+                        $t = trim((string) preg_replace('/^[•\-–]\s*/u', '', (string) $t));
+                        if ($t !== '') {
+                            $lines[] = ['id' => $this->id('l'), 't' => 'text', 'd' => $t];
+                        }
+                    }
                 }
             }
             if ($lines) {

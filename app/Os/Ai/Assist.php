@@ -202,13 +202,15 @@ final class Assist
 
         $n = ['type' => 'number'];
         $line = ['type' => 'object', 'properties' => [
-            'omschrijving' => ['type' => 'string'], 'hoeveelheid' => $n, 'eenheid' => ['type' => 'string', 'description' => 'm², m1, st, post, uur, ...'],
+            'omschrijving' => ['type' => 'string', 'description' => 'De titel van de post zoals in het document, kort'],
+            'toelichting' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'De punten onder de post in het document, elk punt apart en letterlijk; leeg als er geen zijn'],
+            'hoeveelheid' => $n, 'eenheid' => ['type' => 'string', 'description' => 'm², m1, st, post, uur, ...'],
             'uren_per_eenheid' => $n, 'materiaal_per_eenheid' => $n, 'materieel_per_eenheid' => $n, 'onderaanneming_per_eenheid' => $n,
             'vast_bedrag' => $n + ['description' => 'Bedrag dat los van de hoeveelheid bij de regel komt; meestal 0'],
-        ], 'required' => ['omschrijving', 'hoeveelheid', 'eenheid', 'uren_per_eenheid', 'materiaal_per_eenheid', 'materieel_per_eenheid', 'onderaanneming_per_eenheid', 'vast_bedrag'], 'additionalProperties' => false];
+        ], 'required' => ['omschrijving', 'toelichting', 'hoeveelheid', 'eenheid', 'uren_per_eenheid', 'materiaal_per_eenheid', 'materieel_per_eenheid', 'onderaanneming_per_eenheid', 'vast_bedrag'], 'additionalProperties' => false];
         $schema = ['type' => 'object', 'properties' => [
             'hoofdstukken' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
-                'code' => ['type' => 'string', 'description' => 'Nummer uit het document, anders 10, 20, 30 ...'], 'naam' => ['type' => 'string'],
+                'code' => ['type' => 'string', 'description' => 'Nummer uit het document, anders 10, 20, 30 ... in de volgorde van het document'], 'naam' => ['type' => 'string'],
                 'regels' => ['type' => 'array', 'items' => $line],
             ], 'required' => ['code', 'naam', 'regels'], 'additionalProperties' => false]],
             'opties' => ['type' => 'array', 'description' => 'Keuzes voor de klant (ja/nee, meerwerkopties) die niet in het totaal zitten', 'items' => ['type' => 'object', 'properties' => [
@@ -220,7 +222,8 @@ final class Assist
 
         return $this->ask(
             self::STYLE.' Je zet een begroting of offerte (ook van een ander bedrijf, of gemaakt met een AI-chat) om naar onze begrotingstool. '
-            .'Neem elke post over met omschrijving, hoeveelheid en eenheid, in de hoofdstukken van het document. Kopjes, adressen, handtekeningblokken, voorwaarden en betaaltermijnen zijn geen regels. '
+            .'Houd altijd de volgorde van het document aan. Heeft het document hoofdstukken, neem die over met hun posten. Is het één lijst met posten zonder hoofdstukken, maak dan van elke post een eigen hoofdstuk met de titel van de post als naam (codes 10, 20, 30 ... in de volgorde van het document) en die post als regel erin. '
+            .'Per post: omschrijving is de titel, toelichting zijn de punten eronder (elk punt apart, niet samenvoegen), plus hoeveelheid en eenheid. Kopjes, adressen, handtekeningblokken, voorwaarden en betaaltermijnen zijn geen regels. '
             .'Prijzen per eenheid, excl. btw: noemt het document uren, dan uren_per_eenheid (uren per eenheid, niet in euro); arbeid alleen in euro reken je om met ons uurtarief; materiaal, materieel (huur) en onderaanneming apart als het document dat splitst. '
             .'Staat er alleen één prijs per eenheid of een totaalbedrag per post, zet die prijs per eenheid dan in onderaanneming_per_eenheid (bij een totaal: hoeveelheid 1, eenheid post) en zeg dat in opmerkingen. '
             .'Algemene kosten, winst en risico of opslagen in het document neem je niet als regel over; die rekent onze begroting zelf. Verzin geen posten of prijzen. In opmerkingen schrijf je gewone woorden (uren, materiaal, onderaanneming), geen veldnamen.',
