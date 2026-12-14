@@ -589,7 +589,7 @@ function pdTab(p,tab){
       <button class="btn" data-act="pdtab" data-t="begroting" data-pid="${p.id}">Door naar begroting ${ic('chev')}</button></div></div></div>`;
   }
   if(tab==='begroting'){
-    if(!p.begroting) return `<div class="card"><div class="empty">${ic('calc')}<div>Voor dit dossier is nog geen begroting gemaakt.<br>De intakegegevens worden automatisch overgenomen.</div><button class="btn pri" data-act="mkbegroting" data-pid="${p.id}">${ic('plus')}Begroting starten vanuit sjabloon</button></div></div>`;
+    if(!p.begroting) return `<div class="card"><div class="empty">${ic('calc')}<div>Voor dit dossier is nog geen begroting gemaakt.<br>Start vanuit het sjabloon (met de intakegegevens) of begin met een lege begroting.</div><button class="btn pri" data-act="mkbegroting" data-pid="${p.id}">${ic('plus')}Begroting starten vanuit sjabloon</button></div></div>`;
     const b=p.begroting, k=calcB(b); const cats=[['Arbeid','arbeid','--c-arb'],['Materiaal','mat','--c-mat'],['Materieel','mt','--c-mt'],['Onderaanneming','oa','--c-oa'],['Overig','ov','--c-ov']];
     return `<div class="grid kpis"><div class="card kpi dark"><span class="lbl">Totaal excl. btw</span><span class="v num">${heur(k.totalExcl)}</span><span class="s">${esc(b.nr||'')} · versie ${b.versie||1} · incl. ${(b.staart||[]).length} opslagen</span></div><div class="card kpi"><span class="lbl">Totaal incl. btw</span><span class="v num">${eur(k.totalIncl)}</span><span class="s">${NUM.format(k.btwP)}% btw: ${eur(k.btw)}</span></div><div class="card kpi"><span class="lbl">Per m² bvo</span><span class="v num">${k.bvo?eur(k.perM2):'—'}</span><span class="s">${k.bvo?NUM.format(k.bvo)+' m² bvo':'Oppervlakte onbekend'}</span></div><div class="card kpi"><span class="lbl">Directe bouwkosten</span><span class="v num">${eur(k.direct)}</span><span class="s">${k.regels} begrotingsregels</span></div></div>
     ${k.openOpt.length?`<div class="optstrip"><span class="pill or">Opties</span><span class="grow">${k.openOpt.length} open ${k.openOpt.length===1?'optie':'opties'} buiten de begroting · ${eur(k.openOptSum*(1+k.btwP/100))} incl. btw</span></div>`:''}
@@ -9912,6 +9912,18 @@ if(ME_ROL==='Onderaannemer'){ document.body.classList.add('os-partner'); for(con
   window.__osBeg.get=function(...a){ const r=_get.apply(this,a); UI.begSeen=bj(); return r; };
   window.__osBeg.put=function(...a){ const r=_put.apply(this,a); UI.begSeen=bj(); return r; };
   const _rem=OSB.hooks.remote; OSB.hooks.remote=function(...a){ if(route().startsWith('begroting-')&&UI.begPid&&UI.begSeen!=null&&bj()!==UI.begSeen){ UI.begReload=true; UI.begSeen=null; } return _rem.apply(this,a); }; }
+
+/* Nieuwe begroting: naast "vanuit sjabloon" een lege begroting (zelfde nummer, meta en staart, geen hoofdstukken);
+   in de tool begin je met "Hoofdstuk toevoegen". Overal waar de sjabloonknop staat, komt deze ernaast. */
+function mkBegrotingLeeg(p){ mkBegroting(p); const b=p.begroting; b.chapters=[]; delete b.preset;
+  const a=p.activity&&p.activity[0]; if(a&&/gestart vanuit sjabloon/.test(a.t)) a.t=`Nieuwe lege begroting ${b.nr} gestart`; }
+{ const _r=render; render=function(...a){ const r=_r.apply(this,a);
+    document.querySelectorAll('#view [data-act="mkbegroting"]').forEach(b=>{ if(b.parentElement.querySelector('[data-act="mkbeg-leeg"]')) return;
+      b.insertAdjacentHTML('afterend',` <button class="${b.classList.contains('xs')?'btn xs':b.classList.contains('sm')?'btn sm':'btn'}" data-act="mkbeg-leeg" data-pid="${esc(b.dataset.pid||'')}">${ic('plus')}Nieuwe begroting</button>`); });
+    return r; }; }
+document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act="mkbeg-leeg"]'); if(!el) return; e.preventDefault(); e.stopPropagation();
+  const p=proj(el.dataset.pid); if(!p) return; if(p.begroting){ go('begroting-'+p.id.toLowerCase()); return; }
+  mkBegrotingLeeg(p); save(); go('begroting-'+p.id.toLowerCase()); toast('Lege begroting aangemaakt: voeg je eerste hoofdstuk toe'); },true);
 
 OSB.attach(()=>S);
 /* Bij openen: zonder adres, of met een scherm dat niet bij je rol hoort, begin je op je eigen startscherm. */
