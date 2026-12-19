@@ -150,7 +150,10 @@ final class People
                     'active' => true,
                     'person_id' => $personId,
                 ]);
-                $created[] = Invites::describe($account, $password, $actor);
+                // "stil": de klant krijgt toegang via de knop in een mail uit de outbox (de offerte), niet via een losse uitnodiging.
+                if (empty($person['stil'])) {
+                    $created[] = Invites::describe($account, $password, $actor);
+                }
 
                 continue;
             }

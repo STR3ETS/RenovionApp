@@ -155,6 +155,8 @@ final class StateStore
         });
 
         $accounts = $this->people->reconcile($user, $accepted);
+        // Nieuwe mails in de outbox gaan na dit verzoek echt de deur uit (App\Os\Outbox).
+        app(Outbox::class)->collect($user, $accepted);
 
         return ['rev' => $rev, 'rejected' => $rejected, 'accounts' => $accounts];
     }

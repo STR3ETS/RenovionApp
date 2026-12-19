@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Os\Outbox;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -11,7 +12,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Eén outbox per verzoek: wat er na het opslaan verstuurd moet worden, wordt hierin verzameld.
+        $this->app->singleton(Outbox::class);
     }
 
     public function boot(): void
