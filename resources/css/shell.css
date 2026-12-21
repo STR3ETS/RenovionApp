@@ -440,3 +440,15 @@ form[data-zk="1"] .pt-only{display:none}
 /* Fasebalk: een stap die een opdracht zonder offerte nooit doorliep (klus, direct gefactureerd) */
 .step.done.skip .o{background:var(--card);border-style:dashed;border-color:var(--orange-line,var(--orange));color:var(--muted)}
 .step.done.skip span:last-child{color:var(--muted)}
+
+/* Offerte afdrukken (klantportaal "Offerte bekijken" en tekenen): ofPrint() zet een kopie los in de pagina. */
+#of-print-box { display: none; }
+@media print {
+  html.of-printing body > *:not(#of-print-box) { display: none !important; }
+  html.of-printing, html.of-printing body { background: #fff !important; height: auto !important; overflow: visible !important; }
+  html.of-printing #of-print-box { display: block !important; max-width: 820px; margin: 0 auto; }
+  html.of-printing #of-print-box .of2 { position: static !important; max-width: none !important; visibility: visible !important; }
+  html.of-printing #of-print-box .of-akb, html.of-printing #of-print-box .of-ask { display: none !important; }
+  html.of-printing #of-print-box .of-sec, html.of-printing #of-print-box .of-cover, html.of-printing #of-print-box .of-img { break-inside: avoid; }
+  html.of-printing #of-print-box, html.of-printing #of-print-box * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
