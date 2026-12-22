@@ -136,7 +136,7 @@ Claude via de officiële PHP-SDK (`anthropic-ai/sdk`), sleutel `ANTHROPIC_API_KE
 - Mobile-first: uitvoerders, klanten en partners werken op de telefoon.
 - AI-uitvoer blijft altijd een voorstel dat een mens bevestigt (zie Nova en de agents).
 - Controleer wijzigingen in een echte browser (headless Chrome via puppeteer-core): inloggen, het scherm openen, op console-fouten letten, en op telefoonbreedte (390) en desktop kijken. Lokaal stelt de app `window.__os` beschikbaar (`S`, `UI`, `render`, `save`) voor zulke tests; op productie niet.
-- Bedrijfsgegevens: Mercatorweg 28, 6827 DC Arnhem, info@renovion.nl, +31 6 395 353 00, KVK 95384782.
+- Bedrijfsgegevens: Mercatorweg 28, 6827 DC Arnhem, info@renoviongroep.nl, +31 6 395 353 00, KVK 95384782.
 
 ## Stack en omgeving
 
@@ -146,5 +146,5 @@ Claude via de officiële PHP-SDK (`anthropic-ai/sdk`), sleutel `ANTHROPIC_API_KE
 - Live draait de scheduler via cron (`php artisan schedule:run` elke minuut); zonder cron werken de agents alleen op de knop.
 - Live uitrollen: `git pull`/checkout, `php artisan migrate --force`, `public/build` vervangen door een verse `npm run build`, **altijd `php artisan optimize:clear`**. De oude tabellen van de vorige app blijven op live in de database staan maar worden niet meer gebruikt.
 - Sessies, cache en queue: database. `SESSION_SECURE_COOKIE=true` hoort op live aan te staan.
-- Mail: Mailgun (EU) via `symfony/mailgun-mailer`: `MAIL_MAILER=mailgun`, `MAILGUN_DOMAIN`, `MAILGUN_SECRET`, `MAILGUN_ENDPOINT=api.eu.mailgun.net`, `MAIL_FROM_ADDRESS` op het Mailgun-domein. De afzendernaam is `RENOVION_MAIL_NAME` (standaard Renovion Groep BV; staat hij op live in `.env`, pas hem daar dan ook aan), antwoorden gaan naar `RENOVION_REPLY_TO` (standaard info@renovion.nl). Mails gaan direct mee in het verzoek, niet via de queue. Na een wijziging in `composer.json` hoort bij het uitrollen ook `composer install --no-dev`.
+- Mail: Mailgun (EU) via `symfony/mailgun-mailer`: `MAIL_MAILER=mailgun`, `MAILGUN_DOMAIN`, `MAILGUN_SECRET`, `MAILGUN_ENDPOINT=api.eu.mailgun.net`, `MAIL_FROM_ADDRESS` op het Mailgun-domein. De afzendernaam is `RENOVION_MAIL_NAME` (standaard Renovion Groep BV; staat hij op live in `.env`, pas hem daar dan ook aan), antwoorden gaan naar `RENOVION_REPLY_TO` (standaard info@renoviongroep.nl). Mails gaan direct mee in het verzoek, niet via de queue. Na een wijziging in `composer.json` hoort bij het uitrollen ook `composer install --no-dev`.
 

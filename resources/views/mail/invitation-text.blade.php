@@ -16,6 +16,6 @@ Je bent uitgenodigd voor het partnerportaal van Renovion Groep BV. Na het inlogg
 
 {!! $u ? 'De link is '.$dagen.' dagen geldig. Daarna logt u in op '.$loginUrl.' met '.$email.' en uw eigen wachtwoord.' : 'De link is '.$dagen.' dagen geldig. Daarna log je in op '.$loginUrl.' met '.$email.' en je eigen wachtwoord.' !!}
 
-{!! $u ? 'Heeft u vragen? Bel +31 6 395 353 00 of mail info@renovion.nl.' : 'Vragen? Bel +31 6 395 353 00 of mail info@renovion.nl.' !!}
+{!! $u ? 'Heeft u vragen? Bel +31 6 395 353 00 of mail info@renoviongroep.nl.' : 'Vragen? Bel +31 6 395 353 00 of mail info@renoviongroep.nl.' !!}
 
 Renovion Groep BV, Mercatorweg 28, 6827 DC Arnhem. KVK 95384782.

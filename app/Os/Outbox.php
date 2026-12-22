@@ -295,7 +295,7 @@ final class Outbox
             'naam' => (string) ($h['naam'] ?? 'Renovion Groep BV'),
             'adres' => trim(implode(', ', array_filter([(string) ($h['adres'] ?? ''), trim(($h['pc'] ?? '').' '.($h['plaats'] ?? ''))]))),
             'tel' => (string) ($h['tel'] ?? '+31 6 395 353 00'),
-            'mail' => (string) ($h['mail'] ?? config('services.renovion.reply_to', 'info@renovion.nl')),
+            'mail' => (string) ($h['mail'] ?? config('services.renovion.reply_to', 'info@renoviongroep.nl')),
             'kvk' => (string) ($h['kvk'] ?? ''),
         ];
     }
