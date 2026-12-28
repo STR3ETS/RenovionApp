@@ -48,6 +48,11 @@ final class Visibility
     public function acceptWrite(User $user, string $path, ?string $old, ?string $new): bool|string
     {
         if (! $user->isExternal()) {
+            // Eigen rollen (Teambeheer) maakt en wijzigt alleen de directie.
+            if (Roles::isRolePath($path) && ! $user->role->isManagement()) {
+                return false;
+            }
+
             // Een besloten gesprek waar je niet in zit, kun je ook niet wijzigen en je kunt er niet in schrijven.
             return ! ($old !== null && $this->closedChat($user, $path, Layout::collectionOf($path), $old))
                 && ! ($new !== null && str_starts_with($path, 'chat.msgs/') && $this->closedChat($user, $path, 'chat.msgs', $new));

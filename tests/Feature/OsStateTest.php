@@ -260,6 +260,54 @@ class OsStateTest extends TestCase
         $this->actingAs($peter)->postJson('/os/accounts/imad/wachtwoord')->assertForbidden();
     }
 
+    public function test_een_eigen_rol_geeft_het_account_de_rechten_van_zijn_vaste_rol(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->getJson('/os/staat');
+        $role = ['id' => 'r1', 'naam' => 'Planner', 'basis' => 'Werkvoorbereider', 'erbij' => ['workforce'], 'niet' => ['inkoop']];
+        $person = ['id' => 'u1', 'naam' => 'Noor', 'sysrol' => 'Planner', 'mail' => 'noor@renovion.nl', 'status' => 'uitgenodigd'];
+
+        // rol en persoon in dezelfde opslag, zoals bij "Nieuwe rol aanmaken" in het uitnodigen
+        $res = $this->sync($admin, [['rollen/r1', json_encode($role)], ['extraUsers/u1', json_encode($person)]])->assertOk()->json();
+        $this->assertSame([], $res['rejected']);
+        $noor = User::query()->where('email', 'noor@renovion.nl')->first();
+        $this->assertSame(UserRole::Werkvoorbereider, $noor->role);
+
+        // de app start met de naam van de eigen rol
+        $noor->forceFill(['must_change_password' => false])->save();
+        $boot = $this->actingAs($noor)->get('/vandaag')->assertOk()->viewData('boot');
+        $this->assertSame('Planner', $boot['user']['rol']);
+
+        // de rol gaat op een andere vaste rol voortbouwen: het account gaat mee
+        $this->sync($admin, [['rollen/r1', json_encode(['basis' => 'Projectleider'] + $role)]])->assertOk();
+        $this->assertSame(UserRole::Projectleider, $noor->fresh()->role);
+    }
+
+    public function test_alleen_de_directie_maakt_eigen_rollen_en_die_geven_nooit_directierechten(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->getJson('/os/staat');
+        $peter = User::factory()->uitvoerder()->create(['name' => 'Peter', 'person_id' => 'peter']);
+        $role = ['id' => 'r1', 'naam' => 'Planner', 'basis' => 'Werkvoorbereider', 'erbij' => [], 'niet' => []];
+
+        // een medewerker maakt, wijzigt en verwijdert geen rol
+        $this->assertSame(['rollen/r1'], $this->sync($peter, [['rollen/r1', json_encode($role)]])->json('rejected'));
+        $this->assertNull($this->row('rollen/r1'));
+        $this->sync($admin, [['rollen/r1', json_encode($role)]])->assertOk();
+        $this->sync($peter, [['rollen/r1', json_encode(['basis' => 'Projectleider'] + $role)]]);
+        $this->sync($peter, [['rollen/r1', null]]);
+        $this->assertSame('Werkvoorbereider', $this->row('rollen/r1')['basis']);
+
+        // een rol op basis van directie, klant of iets onbekends wordt de kleinste interne rol
+        foreach (['Superadmin', 'Directie', 'Klant', 'Onderaannemer', 'Bestaat niet'] as $i => $basis) {
+            $this->sync($admin, [
+                ['rollen/x'.$i, json_encode(['id' => 'x'.$i, 'naam' => 'Rol '.$i, 'basis' => $basis])],
+                ['extraUsers/p'.$i, json_encode(['id' => 'p'.$i, 'naam' => 'Persoon', 'sysrol' => 'Rol '.$i, 'mail' => 'p'.$i.'@renovion.nl', 'status' => 'actief'])],
+            ])->assertOk();
+            $this->assertSame(UserRole::Uitvoerder, User::query()->where('person_id', 'p'.$i)->first()->role, $basis);
+        }
+    }
+
     public function test_de_directie_verwijdert_een_gedeactiveerd_account_helemaal_maar_niet_zichzelf(): void
     {
         $admin = $this->admin();

@@ -5,6 +5,7 @@ namespace App\Os\Ai;
 use App\Enums\UserRole;
 use App\Models\OsRow;
 use App\Models\User;
+use App\Os\Roles;
 use App\Os\Space;
 use App\Os\StateStore;
 use Illuminate\Support\Facades\DB;
@@ -288,7 +289,7 @@ TXT;
         }
         foreach ([$role, 'Directie', 'Superadmin'] as $r) {
             foreach ($state->list('emps') as $e) {
-                if (($e['sysrol'] ?? '') === $r && ($e['status'] ?? 'actief') !== 'gedeactiveerd') {
+                if (Roles::is($e['sysrol'] ?? '', $r) && ($e['status'] ?? 'actief') !== 'gedeactiveerd') {
                     return $e['id'];
                 }
             }

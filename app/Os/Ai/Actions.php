@@ -4,6 +4,7 @@ namespace App\Os\Ai;
 
 use App\Models\OsRow;
 use App\Models\User;
+use App\Os\Roles;
 use App\Os\StateStore;
 
 /**
@@ -591,7 +592,7 @@ final class Actions
         $sales = null;
         foreach (['Sales', 'Directie', 'Superadmin'] as $role) {
             foreach ($this->s->list('emps') as $e) {
-                if (($e['sysrol'] ?? '') === $role && ($e['status'] ?? 'actief') !== 'gedeactiveerd') {
+                if (Roles::is($e['sysrol'] ?? '', $role) && ($e['status'] ?? 'actief') !== 'gedeactiveerd') {
                     $sales ??= $e['id'];
                 }
             }

@@ -28,6 +28,7 @@
         "pos": "nr",
         "mailTpl": "id",
         "extraUsers": "id",
+        "rollen": "id",
         "offVragen": "_k",
         "service": "id",
         "offHist": "nr",

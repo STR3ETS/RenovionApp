@@ -8,6 +8,7 @@ use App\Os\Ai\Claude;
 use App\Os\Demo;
 use App\Os\Invites;
 use App\Os\People;
+use App\Os\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -38,7 +39,7 @@ class ShellController extends Controller
                     'id' => $user->id,
                     'naam' => $user->name,
                     'mail' => $user->email,
-                    'rol' => $user->role->label(),
+                    'rol' => Roles::label($user), // een eigen rol uit Teambeheer heet zoals hij daar heet
                     'person' => $user->person_id,
                 ],
                 'today' => now()->toDateString(),

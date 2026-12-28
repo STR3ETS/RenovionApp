@@ -306,6 +306,14 @@ body.rekken,body.rekken *{cursor:ew-resize!important;user-select:none;-webkit-us
   .pv-foot .acts .btn{flex:1 1 auto;justify-content:center}
 }
 
+/* Teambeheer: aantal naast de titel van de tabel, en de schermen per onderdeel in het rolvenster */
+.tb-team .card-h h3,.tb-klant .card-h h3{display:flex;align-items:center;gap:8px}
+.tb-team .card-h h3,.tb-klant .card-h h3,.tb-rol .card-h h3{margin-right:auto}
+.tb-team td select.in{max-width:min(100%,210px);text-overflow:ellipsis}
+.tb-team .btn svg,.tb-klant .btn svg{flex:none}
+@media (max-width:760px){.tb-team td select.in{padding-left:10px;padding-right:4px}}
+.rol-g .wk-os{margin-top:2px}
+
 /* Teambeheer: wat er nog aan een te verwijderen account vastzit */
 .u-del-list{margin:6px 0 0;padding-left:18px;font-size:13.5px}
 .u-del-list li{margin:3px 0}

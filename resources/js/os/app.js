@@ -16,7 +16,13 @@ function myFirst(){ return myName().split(' ')[0]; }
 function osPeople(){ return [...(S.emps||[]),...(S.extraUsers||[])].filter(x=>x.status!=='gedeactiveerd'); }
 function rolNaam(r){ if(r===ME_ROL) return myName(); const e=osPeople().find(x=>x.sysrol===r); return e?e.naam:r; }
 function osActor(){ const r=curRol(); if(r===ME_ROL) return ME; const e=osPeople().find(x=>x.sysrol===r); return e?e.id:ME; }
-function whoRole(...roles){ for(const r of roles){ const e=(S.emps||[]).find(x=>x.sysrol===r&&x.status!=='gedeactiveerd'); if(e) return e.id; } return ME; }
+/* Eigen rollen uit Teambeheer: S.rollen = [{id,naam,basis,erbij,niet}]. Zo'n rol bouwt voort op een vaste interne rol (basis): die bepaalt
+   wat iemand mag (ook op de server, App\Os\Roles) en welke taken iemand vanzelf krijgt; erbij/niet zijn de schermen die afwijken.
+   Op een persoon staat gewoon de naam van de rol (sysrol). Vergelijk een rol in de code daarom met rolBasis(rol). */
+const ROL_BASIS=['Sales','Calculator','Projectleider','Werkvoorbereider','Inkoper','Administratie','Uitvoerder'];
+function rolEigen(r){ return (S.rollen||[]).find(x=>x&&x.naam===r)||null; }
+function rolBasis(r){ const x=rolEigen(r); return x?(ROL_BASIS.includes(x.basis)?x.basis:'Uitvoerder'):r; }
+function whoRole(...roles){ const L=(S.emps||[]).filter(x=>x.status!=='gedeactiveerd'); for(const r of roles){ const e=L.find(x=>x.sysrol===r)||L.find(x=>rolBasis(x.sysrol)===r); if(e) return e.id; } return ME; }
 const osSales=()=>whoRole('Sales','Directie','Superadmin');
 const osCalc=()=>whoRole('Calculator','Directie','Superadmin');
 const osWvb=()=>whoRole('Werkvoorbereider','Projectleider','Directie','Superadmin');
@@ -24,7 +30,7 @@ const osPL=()=>whoRole('Projectleider','Directie','Superadmin');
 const osInkoop=()=>whoRole('Inkoper','Werkvoorbereider','Directie','Superadmin');
 const osField=()=>((S.emps||[]).find(e=>e.type!=='kantoor'&&e.status!=='gedeactiveerd')||{}).id||ME;
 const osOwner=p=>{ const e=emp(p.leider); return e&&e.type==='kantoor'?p.leider:(p.sales||osSales()); };
-function odVk(){ return (S.emps||[]).filter(e=>['Sales','Directie','Superadmin','Calculator'].includes(e.sysrol)).map(e=>e.id); }
+function odVk(){ return (S.emps||[]).filter(e=>['Sales','Directie','Superadmin','Calculator'].includes(rolBasis(e.sysrol))).map(e=>e.id); }
 /* Een klant ziet zijn eigen project (scope), een onderaannemer zijn eigen bedrijf. */
 function osMyProject(){ const u=(S.extraUsers||[]).find(x=>x.id===ME)||(S.emps||[]).find(x=>x.id===ME); const pid=u&&u.scope&&String(u.scope).startsWith('PD-')?u.scope:''; return proj(pid)||S.projects.find(p=>p.phase>=4)||S.projects[0]; }
 function osMySub(){ const me=(S.emps||[]).find(e=>e.id===ME); const s=(S.subs||[]).find(x=>x.id===ME||x.empId===ME||(me&&x.mail&&me.mail&&String(x.mail).toLowerCase()===String(me.mail).toLowerCase())); return s?s.id:''; }
@@ -952,7 +958,7 @@ function signOfferte(p,naam){
   if(p.phase<5) p.phase=5; if(!p.start){ p.start=addDays(monday(TODAY),14); p.eind=addDays(p.start,35); }
   if(p.begroting) p.begroting.status='Definitief';
   S.seq.fact++; S.invoices.push({nr:'F-'+YEAR+'-'+String(S.seq.fact).padStart(4,'0'),pid:p.id,termijn:0,oms:p.termijnen[0].oms,bedrag:r2(o.basis*p.termijnen[0].pct/100),datum:TODAY,verval:addDays(TODAY,14),status:'concept'});
-  ['Werkvoorbereiding starten','Materialen bestellen','Teambriefing voorbereiden','Klant uitnodigen voor Service Hub'].forEach((t,i)=>S.tasks.push({id:uid('t'),titel:t,pid:p.id,eig:i===3?osSales():(emp(p.leider)&&emp(p.leider).sysrol!=='Sales'?p.leider:osPL()),dl:addDays(TODAY,i+2),status:'todo',prio:i<2?'hoog':'normaal',oms:'Aangemaakt bij projectactivatie.',checklist:[]}));
+  ['Werkvoorbereiding starten','Materialen bestellen','Teambriefing voorbereiden','Klant uitnodigen voor Service Hub'].forEach((t,i)=>S.tasks.push({id:uid('t'),titel:t,pid:p.id,eig:i===3?osSales():(emp(p.leider)&&rolBasis(emp(p.leider).sysrol)!=='Sales'?p.leider:osPL()),dl:addDays(TODAY,i+2),status:'todo',prio:i<2?'hoog':'normaal',oms:'Aangemaakt bij projectactivatie.',checklist:[]}));
   S.outbox.push({d:TODAY,aan:client(p.clientId).mail,onderwerp:`Bevestiging opdracht ${o.nr}`});
   addActivity(p,`Offerte ${o.nr} v${o.versie} ondertekend door ${naam}. Contract vastgezet, dossier geactiveerd.`,'ok');
 }
@@ -2791,19 +2797,22 @@ const PERM={
   Onderaannemer:['partner','werkbonnen'],
   Klant:['servicehub'],
 };
-const NAVGROUPS=()=>NAV.flatMap(g=>g.items.map(i=>[g.g,i[0],i[1]]));
-function allowed(rol,key){ const p=PERM[rol]; if(p==='*') return true; if(['teambeheer','instellingen','mailbuilder','automations'].includes(key)) return rol==='Superadmin'||rol==='Directie'; return p.includes(key); }
+const ROL_VAST=['vandaag','inbox','aandeslag','aandacht','nova']; /* ziet elke interne rol */
+const ROL_DIR=['teambeheer','instellingen','mailbuilder','automations']; /* alleen directie */
+function rolPerm(rol){ const x=rolEigen(rol); if(!x) return PERM[rol]||PERM.Uitvoerder; const niet=x.niet||[]; return [...new Set([...PERM[rolBasis(rol)].filter(k=>ROL_VAST.includes(k)||!niet.includes(k)),...(x.erbij||[])])]; }
+const rolAlle=()=>[...ROLES,...(S.rollen||[]).map(x=>x.naam)];
+function allowed(rol,key){ const p=rolPerm(rol); if(p==='*') return true; if(ROL_DIR.includes(key)) return rol==='Superadmin'||rol==='Directie'; return p.includes(key); }
 function routeKey(r){ if(r.startsWith('project-')||r.startsWith('begroting-')) return 'projecten'; if(r.startsWith('werkbon-')) return 'werkbonnen'; if(r.startsWith('prijsaanvraag-')) return 'werkhub'; if(r.startsWith('intake-')) return 'intake'; return r; }
-const curRol = () => (CAN_PREVIEW&&UI.viewAs&&ROLES.includes(UI.viewAs)?UI.viewAs:ME_ROL);
-const homeOf = rol => PERM[rol]==='*'?'vandaag':PERM[rol][0];
+const curRol = () => (CAN_PREVIEW&&UI.viewAs&&rolAlle().includes(UI.viewAs)?UI.viewAs:ME_ROL);
+const homeOf = rol => { const p=rolPerm(rol); return p==='*'?'vandaag':p[0]; };
 function vTeambeheer(){
   const tab=UI.tbTab||'gebruikers'; const users=[...S.emps.map(e=>({id:e.id,naam:e.naam,sysrol:e.sysrol,mail:e.mail,status:e.status,scope:e.scope,type:e.type,emp:true,notif:e.notif})),...S.extraUsers];
   let body='';
-  if(tab==='gebruikers') body=`<div class="card tw"><table class="t"><thead><tr><th>Gebruiker</th><th>Rol</th><th>Projectrechten</th><th>Meldingen</th><th>Status</th><th></th></tr></thead><tbody>${users.map(u=>`<tr class="${u.status==='gedeactiveerd'?'muted':''}"><td><div class="row">${avatar(u.naam,'sm')}<div><b>${esc(u.naam)}</b><div class="sub">${esc(u.mail||'')}</div></div></div></td><td><select class="in" style="height:30px;width:auto" data-urol="${u.id}" aria-label="Rol van ${esc(u.naam)}">${ROLES.map(r=>`<option ${u.sysrol===r?'selected':''}>${r}</option>`).join('')}</select></td><td><select class="in" style="height:30px;width:auto" data-uscope="${u.id}" aria-label="Projectrechten">${['alle','eigen'].concat(u.scope&&u.scope.startsWith('PD-')?[u.scope]:[]).map(s=>`<option value="${s}" ${u.scope===s?'selected':''}>${s==='alle'?'Alle projecten':s==='eigen'?'Eigen projecten':s}</option>`).join('')}</select></td><td style="font-size:12px">${u.notif?`<label class="row" style="gap:4px"><input type="checkbox" data-unotif="${u.id}" data-k="mail" ${u.notif.mail?'checked':''}>Mail</label><label class="row" style="gap:4px"><input type="checkbox" data-unotif="${u.id}" data-k="push" ${u.notif.push?'checked':''}>Push</label>`:'—'}</td><td>${{actief:'<span class="pill ok">Actief</span>',uitgenodigd:'<span class="pill blue">Uitgenodigd</span>',gedeactiveerd:'<span class="pill mut">Gedeactiveerd</span>'}[u.status]}</td><td class="r"><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${u.mail&&u.status!=='gedeactiveerd'?`<button class="btn xs" data-act="u-pw" data-id="${u.id}">${ic('lock')}Nieuw wachtwoord</button>`:''}${u.id===ME?'':u.status==='gedeactiveerd'?`<button class="btn xs" data-act="u-status" data-id="${u.id}" data-s="actief">Activeren</button><button class="btn xs ghost danger" data-act="u-del" data-id="${u.id}">${ic('trash')}Verwijderen</button>`:`<button class="btn xs ghost danger" data-act="u-status" data-id="${u.id}" data-s="gedeactiveerd">Deactiveren</button>`}</div></td></tr>`).join('')}</tbody></table></div>`;
-  if(tab==='rollen') body=`<div class="card tw"><table class="t perm"><thead><tr><th>Module</th>${ROLES.map(r=>`<th style="writing-mode:vertical-rl;transform:rotate(180deg);height:110px">${r}</th>`).join('')}</tr></thead><tbody>${NAVGROUPS().map(([g,k,l])=>`<tr><td>${esc(l)} <span class="muted" style="font-size:11px">${esc(g)}</span></td>${ROLES.map(r=>`<td>${allowed(r,k)?'<span class="y">●</span>':'<span class="n">·</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  if(tab==='gebruikers') body=tbGebruikers(users);
+  if(tab==='rollen') body=tbRollen();
   if(tab==='teams') body=`<div class="grid g3">${S.teams.map(t=>`<div class="card card-b stack"><b>${esc(t.naam)}</b><div class="chips">${t.leden.map(id=>`<span class="chip">${avatar(empName(id),'sm')}${esc(firstName(id))}</span>`).join('')}</div><span class="muted" style="font-size:12px">${t.pid?esc(proj(t.pid).naam):'Niet toegewezen'}</span></div>`).join('')}<a class="card card-b" href="/workforce" style="text-decoration:none;display:grid;place-items:center;color:var(--orange-h);font-weight:600">${ic('plus')}Teams beheren in Workforce</a></div>`;
-  return `<div class="page"><div class="ph"><div><h1>Team<em>beheer</em></h1><p>Gebruikers, rollen, projectrechten en meldingen. De rechten worden op de server afgedwongen. Met de rolweergave zie je wat een collega met die rol ziet.</p></div><button class="btn pri" data-act="u-invite">${ic('plus')}Gebruiker uitnodigen</button></div>
-  ${CAN_PREVIEW?'':'<!--'}<div class="card card-b row wrap" style="gap:12px"><span class="ic vio" style="width:36px;height:36px;border-radius:10px;display:grid;place-items:center">${ic('eye')}</span><div style="flex:1;min-width:200px"><b>Bekijk het systeem als rol</b><div class="muted" style="font-size:12.5px">Het menu en de toegang veranderen direct mee.</div></div><select class="in" id="demorol" style="width:auto">${ROLES.map(r=>`<option ${curRol()===r?'selected':''}>${r}</option>`).join('')}</select></div>${CAN_PREVIEW?'':'-->'}
+  return `<div class="page"><div class="ph"><div><h1>Team<em>beheer</em></h1><p>Gebruikers, rollen, projectrechten en meldingen. De rechten worden op de server afgedwongen. Met de rolweergave zie je wat een collega met die rol ziet.</p></div></div>
+  ${CAN_PREVIEW?'':'<!--'}<div class="card card-b row wrap" style="gap:12px"><span class="ic vio" style="width:36px;height:36px;border-radius:10px;display:grid;place-items:center">${ic('eye')}</span><div style="flex:1;min-width:200px"><b>Bekijk het systeem als rol</b><div class="muted" style="font-size:12.5px">Het menu en de toegang veranderen direct mee.</div></div><select class="in" id="demorol" style="width:auto">${rolAlle().map(r=>`<option ${curRol()===r?'selected':''}>${esc(r)}</option>`).join('')}</select></div>${CAN_PREVIEW?'':'-->'}
   <div class="tabs">${[['gebruikers','Gebruikers'],['rollen','Rollen en rechten'],['teams','Teams']].map(([k,l])=>`<button class="tab ${tab===k?'on':''}" data-act="tb-tab" data-t="${k}">${l}</button>`).join('')}</div>${body}</div>`;
 }
 
@@ -2873,7 +2882,7 @@ Object.assign(R2_FORMS,{
   rsign(){},
   po(f,v){ const idx=[...f.querySelectorAll('[name="ln"]:checked')].map(x=>+x.value); if(!idx.length){ fieldErr(f,'lev','Kies minstens één materiaalregel.'); return; } const nr='PO-'+YEAR+'-'+String(S.pos.length+1).padStart(3,'0');
     S.pos.push({nr,lev:v.lev,pid:v.pid,datum:'',levering:v.levering,status:'concept',regels:idx.map(i=>{ const l=UI._poLines[i].l; return {oms:l.d,q:+l.q,u:l.u,p:+l.m}; })}); addActivity(proj(v.pid),`Concept-inkooporder ${nr} gemaakt uit begroting`,'mut'); closeModal(); UI.poF='concept'; commit(`${nr} aangemaakt als concept`); },
-  uinvite(f,v){ if(!v.naam||!/^\S+@\S+\.\S+$/.test(v.mail)) return fieldErr(f,'mail','Vul naam en een geldig e-mailadres in.'); if(osPeople().some(x=>String(x.mail||'').toLowerCase()===v.mail.toLowerCase())) return fieldErr(f,'mail','Er is al iemand met dit e-mailadres.'); if(v.rol==='Klant'&&!v.scope) return fieldErr(f,'scope','Kies het project dat deze klant mag zien.'); S.extraUsers.push({id:uid('u'),naam:v.naam,sysrol:v.rol,mail:v.mail.trim().toLowerCase(),status:'uitgenodigd',scope:v.rol==='Klant'?v.scope:'alle'}); closeModal(); commit(`${v.naam} uitgenodigd als ${v.rol}. ${OSB.mail?'De uitnodiging gaat per mail.':'De inloglink verschijnt zo in beeld.'}`); },
+  uinvite(f,v){ if(!v.naam||!/^\S+@\S+\.\S+$/.test(v.mail)) return fieldErr(f,'mail','Vul naam en een geldig e-mailadres in.'); if(osPeople().some(x=>String(x.mail||'').toLowerCase()===v.mail.toLowerCase())) return fieldErr(f,'mail','Er is al iemand met dit e-mailadres.'); if(!v.rol||v.rol===ROL_NIEUW) return fieldErr(f,'rol','Kies een rol.'); if(v.rol==='Klant'&&!v.scope) return fieldErr(f,'scope','Kies het project dat deze klant mag zien.'); S.extraUsers.push({id:uid('u'),naam:v.naam,sysrol:v.rol,mail:v.mail.trim().toLowerCase(),status:'uitgenodigd',scope:v.rol==='Klant'?v.scope:'alle'}); closeModal(); commit(`${esc(v.naam)} uitgenodigd als ${esc(v.rol)}. ${OSB.mail?'De uitnodiging gaat per mail.':'De inloglink verschijnt zo in beeld.'}`); },
 });
 
 /* ---------- Events ---------- */
@@ -2927,7 +2936,7 @@ document.addEventListener('click',e=>{
     case 'rp-gen': { const r=buildReport(d.t,d.t==='project'?$('#rp-pid').value:''); r.d=TODAY; S.rapporten.unshift(r); save(); mReport(r); render(); break; }
     case 'rp-view': mReport(S.rapporten[+d.i]); break;
     case 'tb-tab': UI.tbTab=d.t; render(); break;
-    case 'u-invite': modal('Gebruiker uitnodigen',`<form class="fg" data-form="uinvite"><div class="f"><label for="iv-n">Naam</label><input class="in" id="iv-n" name="naam"></div><div class="f"><label for="iv-m">E-mail</label><input class="in" type="email" id="iv-m" name="mail"></div><div class="f"><label for="iv-r">Rol</label><select class="in" id="iv-r" name="rol">${ROLES.map(r=>`<option>${r}</option>`).join('')}</select></div><div class="f"><label for="iv-p">Project (voor een klant)</label><select class="in" id="iv-p" name="scope"><option value="">Geen</option>${S.projects.map(p=>`<option value="${p.id}">${esc(p.id)} ${esc(p.naam)}</option>`).join('')}</select></div><p class="muted full" style="margin:0;font-size:12.5px">${OSB.mail?'Na het uitnodigen maakt het systeem een account aan en krijgt de persoon een mail met een link om een eigen wachtwoord te kiezen. De link kun je daarna ook zelf doorsturen.':'Na het uitnodigen maakt het systeem een account aan en zie je één keer de inloglink en het tijdelijke wachtwoord.'} Een klant ziet alleen het gekozen project.</p></form>`,`<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="submit">Uitnodigen</button>`); break;
+    case 'u-invite': mUitnodigen({soort:d.soort}); break;
     case 'u-status': { const u=emp(d.id)||S.extraUsers.find(x=>x.id===d.id); u.status=d.s; commit(d.s==='actief'?`${u.naam} geactiveerd`:`${u.naam} gedeactiveerd`); break; }
     case 'rol-reset': UI.viewAs=null; try{ sessionStorage.removeItem('rn-viewas'); }catch(e){} go(homeOf(ME_ROL)); break;
     case 'mb-tab': UI.mbTab=d.t; render(); break;
@@ -2959,7 +2968,7 @@ document.addEventListener('change',e=>{
   if(t.id==='docup'){ const cat=UI.docCat&&UI.docCat!=='alle'?UI.docCat:'Organisatiedocumenten'; for(const f of t.files) S.lib.push({id:uid('lb'),naam:f.name,cat,versie:1,datum:TODAY,hist:[]}); commit(`${t.files.length} document(en) toegevoegd aan ${cat}`); return; }
   if(t.id==='gentpl'){ UI.genTpl=t.value; render(); return; } if(t.id==='genpid'){ UI.genPid=t.value; render(); return; } if(t.id==='gensub'){ UI.genSub=t.value; render(); return; }
   if(t.id==='po-pid'){ UI.poPid=t.value; mPoNew(); return; }
-  if(t.dataset.urol){ const u=emp(t.dataset.urol)||S.extraUsers.find(x=>x.id===t.dataset.urol); u.sysrol=t.value; commit(`${u.naam} is nu ${t.value}`); return; }
+  if(t.dataset.urol){ const u=emp(t.dataset.urol)||S.extraUsers.find(x=>x.id===t.dataset.urol); if(t.value===ROL_NIEUW){ t.value=u.sysrol; mRol({uid:u.id}); return; } u.sysrol=t.value; commit(`${esc(u.naam)} is nu ${esc(t.value)}`); return; }
   if(t.dataset.uscope){ const u=emp(t.dataset.uscope)||S.extraUsers.find(x=>x.id===t.dataset.uscope); u.scope=t.value; commit('Projectrechten opgeslagen'); return; }
   if(t.dataset.unotif){ const u=emp(t.dataset.unotif); u.notif[t.dataset.k]=t.checked; save(); return; }
   if(t.id==='demorol'){ if(!CAN_PREVIEW) return; UI.viewAs=t.value===ME_ROL?null:t.value; try{ if(UI.viewAs) sessionStorage.setItem('rn-viewas',UI.viewAs); else sessionStorage.removeItem('rn-viewas'); }catch(e){} UI.kWho=null; const home=homeOf(t.value); toast(UI.viewAs?`Je bekijkt nu als ${t.value}`:'Terug in je eigen rol'); if(allowed(t.value,'teambeheer')) render(); else go(home); return; }
@@ -2985,7 +2994,7 @@ const ROL_NAAM_DEMO={Directie:'Raphael',Sales:'Joris Kuipers',Calculator:'Sanne 
 const _renderR4b=render; render=function(){ _renderR4b(); const rol=curRol(); const nm=rolNaam(rol);
   const u=document.querySelector('.side-user'); if(u){ u.querySelector('.nm').textContent=nm; u.querySelector('.rl').textContent=rol+(rol!==ME_ROL?' (voorbeeld)':''); const av=u.querySelector('.av'); if(av) av.outerHTML=avatar(nm); }
   if(route()==='vandaag'||route()===''){ const h=document.querySelector('.band h1 em'); if(h) h.textContent=nm.split(' ')[0];
-    if(!allowed(rol,'financieel')){ const k=document.querySelector('.kpis .kpi.dark'); if(k){ const emp_=S.emps.find(e=>e.naam===nm); const mine=S.werkbonnen.filter(w=>(!emp_||w.emp===emp_.id||rol==='Uitvoerder')&&['uitgegeven','uitvoering','controle'].includes(w.status)); k.innerHTML=`<span class="lbl">Werkbonnen open</span><span class="v num">${mine.length}</span><span class="s">${mine.filter(w=>w.status==='controle').length} ter controle · financiële cijfers alleen voor directie en administratie</span>`; } } } };
+    if(!allowed(rol,'financieel')){ const k=document.querySelector('.kpis .kpi.dark'); if(k){ const emp_=S.emps.find(e=>e.naam===nm); const mine=S.werkbonnen.filter(w=>(!emp_||w.emp===emp_.id||rolBasis(rol)==='Uitvoerder')&&['uitgegeven','uitvoering','controle'].includes(w.status)); k.innerHTML=`<span class="lbl">Werkbonnen open</span><span class="v num">${mine.length}</span><span class="s">${mine.filter(w=>w.status==='controle').length} ter controle · financiële cijfers alleen voor directie en administratie</span>`; } } } };
 
 /* =========================================================
    RONDE 5 — Offertebuilder (drie kolommen), klantweergave met vragen per onderdeel,
@@ -3133,7 +3142,7 @@ const _renderSideR6=renderSide; renderSide=function(){ _renderSideR6(); const si
 /* Bottom navigation, rol-afhankelijk */
 const BNAV_ITEMS={vandaag:['Vandaag','sun'],servicehub:['Mijn project','home'],partner:['Portal','team'],projecten:['Projecten','folder'],werkbonnen:['Werkbonnen','wrench'],planning:['Planning','cal'],taken:['Taken','checksq'],teamchat:['Chat','chat'],sales:['Sales','funnel'],financieel:['Financieel','chart']};
 const BNAV_ROLE={Klant:['servicehub'],Onderaannemer:['partner','werkbonnen'],Uitvoerder:['vandaag','werkbonnen','planning','taken'],Sales:['vandaag','sales','projecten','taken'],Administratie:['vandaag','financieel','projecten','teamchat']};
-const BNAV_PREF_FOR = rol => (BNAV_ROLE[rol]||['vandaag','projecten','planning','taken','werkbonnen','teamchat']).map(k=>[k,...BNAV_ITEMS[k]]);
+const BNAV_PREF_FOR = rol => (BNAV_ROLE[rolBasis(rol)]||['vandaag','projecten','planning','taken','werkbonnen','teamchat']).map(k=>[k,...BNAV_ITEMS[k]]);
 function renderBnav(){ let nav=$('#bnav'); if(!nav){ nav=document.createElement('nav'); nav.id='bnav'; nav.className='bnav'; nav.setAttribute('aria-label','Hoofdnavigatie'); document.body.appendChild(nav); }
   const rol=curRol(), key=routeKey(route()); const items=BNAV_PREF_FOR(rol).filter(([k])=>allowed(rol,k)).slice(0,4); const nova=false; /* Nova zweeft nu als assistent in de hoek (ronde 7) */
   const att=attention().length; const unreadChat=S.chat?S.chat.channels.reduce((s,c)=>s+unread(c.id),0):0;
@@ -4432,7 +4441,7 @@ function recordView(p){ if(!p||!p.offerte||p.offerte.status!=='verzonden') retur
 /* Alle offertes in één vorm: historie (fictief) + echte dossiers */
 function allOffers(){ const live=S.projects.filter(p=>p.offerte&&p.offerte.status!=='concept').map(p=>{ const o=p.offerte, v=o.views||[]; const k=p.begroting?calcB(p.begroting):null;
   const st=p.lost?'afgewezen':o.status==='geaccepteerd'?'getekend':(o.sent&&diffDays(o.sent,TODAY)>30?'verlopen':'open');
-  return {nr:o.nr,klant:client(p.clientId).naam,pid:p.id,project:p.naam,type:p.type,verkoper:p.sales||(emp(p.leider)&&['Sales','Directie','Superadmin','Calculator'].includes(emp(p.leider).sysrol)?p.leider:osSales()),waarde:o.basis||(k?k.totalExcl:projectValue(p)),sent:o.sent,opened:v[0]?v[0].d:null,views:v.length,laatst:v.length?v[v.length-1].d:null,laatstT:v.length?v[v.length-1].t:'',signed:o.accepted||(o.signed&&o.signed.d)||null,beslist:o.accepted||(o.signed&&o.signed.d)||(p.lost&&p.lost.d)||null,status:st,reden:p.lost?p.lost.reden:null,vragen:(S.offVragen||[]).filter(x=>x.pid===p.id).length+(p.begroting&&p.begroting.notities?p.begroting.notities.vragen.length:0),live:true}; });
+  return {nr:o.nr,klant:client(p.clientId).naam,pid:p.id,project:p.naam,type:p.type,verkoper:p.sales||(emp(p.leider)&&['Sales','Directie','Superadmin','Calculator'].includes(rolBasis(emp(p.leider).sysrol))?p.leider:osSales()),waarde:o.basis||(k?k.totalExcl:projectValue(p)),sent:o.sent,opened:v[0]?v[0].d:null,views:v.length,laatst:v.length?v[v.length-1].d:null,laatstT:v.length?v[v.length-1].t:'',signed:o.accepted||(o.signed&&o.signed.d)||null,beslist:o.accepted||(o.signed&&o.signed.d)||(p.lost&&p.lost.d)||null,status:st,reden:p.lost?p.lost.reden:null,vragen:(S.offVragen||[]).filter(x=>x.pid===p.id).length+(p.begroting&&p.begroting.notities?p.begroting.notities.vragen.length:0),live:true}; });
   return [...live,...(S.offHist||[])].filter(o=>o.sent); }
 const OD_PER=[['jaar','Dit jaar'],['q4','Dit kwartaal'],['90','Laatste 90 dagen'],['alle','Alles']];
 function odFilter(list){ const f=UI.odPer||'jaar'; const from=f==='jaar'?YEAR+'-01-01':f==='q4'?`${YEAR}-${String(Math.floor((+TODAY.slice(5,7)-1)/3)*3+1).padStart(2,'0')}-01`:f==='90'?addDays(TODAY,-90):'0000';
@@ -5118,7 +5127,7 @@ S=ensureR17(S); { const _seedR17=ensureR2; ensureR2=function(st){ return ensureR
 const AC=()=>S.academy;
 const tourOk=t=>t.steps.every(s=>!s.r||s.r==='academy'||allowed(curRol(),routeKey(s.r)));
 const myTours=()=>TOURS.filter(tourOk);
-const myPath=()=>{ const r=curRol(); if(r==='Directie'||r==='Superadmin') return AC_PATHS.find(p=>p.id==='p-dir'); return AC_PATHS.find(p=>p.rol!=='*'&&p.rol.includes(r))||AC_PATHS[0]; };
+const myPath=()=>{ const r=rolBasis(curRol()); if(r==='Directie'||r==='Superadmin') return AC_PATHS.find(p=>p.id==='p-dir'); return AC_PATHS.find(p=>p.rol!=='*'&&p.rol.includes(r))||AC_PATHS[0]; };
 const pathPct=p=>{ const ts=p.tours.filter(id=>{ const t=TOURS.find(x=>x.id===id); return t&&tourOk(t); }); return ts.length?Math.round(ts.filter(id=>AC().done[id]).length/ts.length*100):0; };
 function acStartDone(k){ if(k==='__profiel') return !!AC().done.__profiel; if(k==='__path') return pathPct(myPath())===100; return !!AC().done[k]; }
 
@@ -6252,7 +6261,7 @@ function mKlant(c){ const link=`${location.host}/inloggen`;
     <div class="f"><label for="kl-b">Betaaltermijn</label><select class="in" id="kl-b" name="betaal">${[14,30].map(d=>`<option value="${d}" ${betaalDagen(c)===d?'selected':''}>${d} dagen</option>`).join('')}</select></div><label class="row full" style="cursor:pointer"><input type="checkbox" name="herinnering" ${c.herinnering?'checked':''}> Betalingsherinnering sturen bij vervallen factuur</label>
     <label class="row full" style="cursor:pointer;align-items:flex-start"><input type="checkbox" name="vast" ${c.vast?'checked':''} style="margin-top:3px"> <span><b>Vaste opdrachtgever</b> · nieuw werk begint als klus: geen aanvraag of offerte, na het werk één factuur. Een offerte maken kan altijd nog.</span></label>
     <div class="f full"><label for="kl-r">Relatie opdrachtgever (zakelijk)</label><input class="in" id="kl-r" name="relatie" value="${esc(c.relatie||'')}" placeholder="Bijv. vaste partner, raamovereenkomst, hoofdaannemer"></div>
-    <div class="f full"><label>Persoonlijke link klantportaal</label><div class="row" style="gap:6px"><input class="in" value="${esc(link)}" readonly><button type="button" class="btn sm" data-act="kl-copy" data-l="${esc(link)}">${ic('link')}Kopiëren</button></div><small class="muted">Met een klantaccount (Teambeheer, Gebruiker uitnodigen, rol Klant) logt de opdrachtgever hier in en ziet hij zijn project, offertes en facturen.</small></div></form>`,
+    <div class="f full"><label>Persoonlijke link klantportaal</label><div class="row" style="gap:6px"><input class="in" value="${esc(link)}" readonly><button type="button" class="btn sm" data-act="kl-copy" data-l="${esc(link)}">${ic('link')}Kopiëren</button></div><small class="muted">Met een klantaccount (Teambeheer, Klant uitnodigen) logt de opdrachtgever hier in en ziet hij zijn project, offertes en facturen.</small></div></form>`,
     `<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="kl-save" data-id="${c.id}">Opslaan</button>`); }
 /* Klant toevoegen: alleen de relatie, zonder aanvraag, projectdossier of taak (het prototype opende hier het aanvraagformulier) */
 function mKlantNieuw(){
@@ -6952,6 +6961,57 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
   const lf=el.closest('form[data-form="lead"]'), lv=lf?formData(lf):null;
   mProjectNieuw(el.dataset.id,el.dataset.act==='ka-new'?'klus':'calc',lv?{type:lv.type,adres:lv.adres,plaats:lv.plaats,oms:lv.oms}:null); },true);
 
+/* ---------- Teambeheer: medewerkers en klanten apart, en eigen rollen ----------
+   Medewerkers (met ingehuurde vakmensen onderaan) en klanten staan in een eigen tabel met een eigen knop om uit te nodigen. Een klant heeft
+   geen rolkeuze, wel een project. In elke rolkeuze staat onderaan "Nieuwe rol aanmaken": de rol komt in S.rollen en is meteen gekozen. */
+const ROL_NIEUW='__nieuw';
+function rolOpties(sel){ const eigen=(S.rollen||[]).map(x=>x.naam), o=r=>`<option value="${esc(r)}" ${r===sel?'selected':''}>${esc(r)}</option>`; const vast=ROLES.filter(r=>r!=='Klant');
+  return `${sel&&!vast.includes(sel)&&!eigen.includes(sel)?o(sel):''}${vast.map(o).join('')}${eigen.length?`<optgroup label="Eigen rollen">${eigen.map(o).join('')}</optgroup>`:''}<option value="${ROL_NIEUW}">+ Nieuwe rol aanmaken…</option>`; }
+/* de schermen waar een eigen rol van kan afwijken, per onderdeel van het menu */
+function rolSchermen(){ const L=SECTIONS.map(s=>({l:s.l,r:s.r.filter(([k])=>!ROL_VAST.includes(k)&&!ROL_DIR.includes(k))})); const los=L.filter(s=>s.r.length===1); return [{l:'Algemeen',r:los.flatMap(s=>s.r)},...L.filter(s=>s.r.length>1)].filter(s=>s.r.length); }
+const rolWie=naam=>[...S.emps,...S.extraUsers].filter(u=>u.sysrol===naam);
+function tbGebruikers(users){ const klant=users.filter(u=>u.sysrol==='Klant'), team=users.filter(u=>u.sysrol!=='Klant'); team.sort((a,b)=>(a.sysrol==='Onderaannemer')-(b.sysrol==='Onderaannemer'));
+  const wie=u=>`<div class="row">${avatar(u.naam,'sm')}<div><b>${esc(u.naam)}</b><div class="sub">${esc(u.mail||'')}</div></div></div>`;
+  const st=u=>({actief:'<span class="pill ok">Actief</span>',uitgenodigd:'<span class="pill blue">Uitgenodigd</span>',gedeactiveerd:'<span class="pill mut">Gedeactiveerd</span>'}[u.status]||'');
+  const acts=u=>`<div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${u.mail&&u.status!=='gedeactiveerd'?`<button class="btn xs" data-act="u-pw" data-id="${u.id}">${ic('lock')}Nieuw wachtwoord</button>`:''}${u.id===ME?'':u.status==='gedeactiveerd'?`<button class="btn xs" data-act="u-status" data-id="${u.id}" data-s="actief">Activeren</button><button class="btn xs ghost danger" data-act="u-del" data-id="${u.id}">${ic('trash')}Verwijderen</button>`:`<button class="btn xs ghost danger" data-act="u-status" data-id="${u.id}" data-s="gedeactiveerd">Deactiveren</button>`}</div>`;
+  const rij=(u,cellen)=>`<tr class="${u.status==='gedeactiveerd'?'muted':''}"><td>${wie(u)}</td>${cellen}<td>${st(u)}</td><td class="r">${acts(u)}</td></tr>`;
+  const kop=(t,n,soort,knop,pri)=>`<div class="card-h"><h3>${t} <span class="pill mut">${n}</span></h3><button class="btn sm ${pri?'pri':''}" data-act="u-invite" data-soort="${soort}">${ic('plus')}${knop}</button></div>`;
+  const project=u=>{ const p=proj(u.scope); if(!p) return '<span class="muted">Geen project</span>'; const c=client(p.clientId), n=S.projects.filter(x=>x.clientId===p.clientId).length-1; return `<a href="/project-${p.id.toLowerCase()}"><b>${esc(p.naam)}</b></a><div class="sub">${esc(p.id)}${c&&c.naam!==u.naam?' · '+esc(c.naam):''}${p.clientId&&n>0?` · en ${n} ${n===1?'ander project':'andere projecten'}`:''}</div>`; };
+  return `<div class="card tb-team">${kop('Medewerkers',team.length,'team','Medewerker uitnodigen',true)}<div class="tw"><table class="t"><thead><tr><th>Medewerker</th><th>Rol</th><th>Projectrechten</th><th>Meldingen</th><th>Status</th><th></th></tr></thead><tbody>${team.map(u=>rij(u,`<td><select class="in" style="height:30px;width:auto" data-urol="${u.id}" aria-label="Rol van ${esc(u.naam)}">${rolOpties(u.sysrol)}</select></td><td><select class="in" style="height:30px;width:auto" data-uscope="${u.id}" aria-label="Projectrechten van ${esc(u.naam)}">${['alle','eigen'].concat(u.scope&&u.scope.startsWith('PD-')?[u.scope]:[]).map(s=>`<option value="${s}" ${u.scope===s?'selected':''}>${s==='alle'?'Alle projecten':s==='eigen'?'Eigen projecten':s}</option>`).join('')}</select></td><td style="font-size:12px">${u.notif?`<label class="row" style="gap:4px"><input type="checkbox" data-unotif="${u.id}" data-k="mail" ${u.notif.mail?'checked':''}>Mail</label><label class="row" style="gap:4px"><input type="checkbox" data-unotif="${u.id}" data-k="push" ${u.notif.push?'checked':''}>Push</label>`:'—'}</td>`)).join('')}</tbody></table></div></div>
+  <div class="card tb-klant">${kop('Klanten',klant.length,'klant','Klant uitnodigen')}${klant.length?`<div class="tw"><table class="t"><thead><tr><th>Klant</th><th>Project</th><th>Status</th><th></th></tr></thead><tbody>${klant.map(u=>rij(u,`<td>${project(u)}</td>`)).join('')}</tbody></table></div>`:`<div class="empty">${ic('home')}Nog geen klanten met toegang tot het klantportaal.</div>`}</div>`; }
+function mUitnodigen(v){ const klant=v.soort==='klant';
+  modal(klant?'Klant uitnodigen':'Medewerker uitnodigen',`<form class="fg" data-form="uinvite"><input type="hidden" name="soort" value="${klant?'klant':'team'}"><div class="f"><label for="iv-n">Naam</label><input class="in" id="iv-n" name="naam" value="${esc(v.naam||'')}"></div><div class="f"><label for="iv-m">E-mail</label><input class="in" type="email" id="iv-m" name="mail" value="${esc(v.mail||'')}"></div>${klant
+    ?`<input type="hidden" name="rol" value="Klant"><div class="f full"><label for="iv-p">Project</label><select class="in" id="iv-p" name="scope"><option value="">Kies een project</option>${S.projects.map(p=>`<option value="${p.id}" ${v.scope===p.id?'selected':''}>${esc(p.id)} ${esc(p.naam)}</option>`).join('')}</select></div>`
+    :`<div class="f full"><label for="iv-r">Rol</label><select class="in" id="iv-r" name="rol"><option value="">Kies een rol</option>${rolOpties(v.rol||'')}</select></div>`}<p class="muted full" style="margin:0;font-size:12.5px">${OSB.mail?'Na het uitnodigen maakt het systeem een account aan en krijgt de persoon een mail met een link om een eigen wachtwoord te kiezen. De link kun je daarna ook zelf doorsturen.':'Na het uitnodigen maakt het systeem een account aan en zie je één keer de inloglink en het tijdelijke wachtwoord.'}${klant?' De klant ziet alleen zijn eigen project.':''}</p></form>`,`<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="submit">Uitnodigen</button>`); }
+/* ctx: {id} bestaande rol, {uid} daarna kiezen voor deze gebruiker, {invite} daarna terug naar het uitnodigen met wat er al was ingevuld */
+function mRol(ctx){ const x=ctx.id?(S.rollen||[]).find(r=>r.id===ctx.id):null; const u=ctx.uid?(emp(ctx.uid)||S.extraUsers.find(e=>e.id===ctx.uid)):null; UI._rol=ctx;
+  const van=x?rolBasis(x.naam):rolBasis(u?u.sysrol:''); const basis=ROL_BASIS.includes(van)?van:'Uitvoerder'; const heeft=x?rolPerm(x.naam):PERM[basis];
+  modal(x?'Rol aanpassen':'Nieuwe rol',`<form class="fg" data-form="rol"><div class="f"><label for="rl-n">Naam van de rol</label><input class="in" id="rl-n" name="naam" maxlength="40" value="${esc(x?x.naam:'')}" placeholder="Bijvoorbeeld Planner" autocomplete="off"></div><div class="f"><label for="rl-b">Bouwt voort op</label><select class="in" id="rl-b" name="basis">${ROL_BASIS.map(r=>`<option ${r===basis?'selected':''}>${r}</option>`).join('')}</select></div>
+    <p class="muted full" style="margin:0;font-size:12.5px">Die rol bepaalt wat iemand mag goedkeuren en inplannen en welke taken iemand vanzelf krijgt. Welke schermen in het menu staan, kies je hieronder.</p>
+    ${rolSchermen().map(s=>`<div class="f full rol-g" role="group" aria-label="${esc(s.l)}"><span class="wk-l">${esc(s.l)}</span><div class="wk-os">${s.r.map(([k,l])=>`<label class="wk-o"><input type="checkbox" data-rolk="${k}" ${heeft.includes(k)?'checked':''} ${heeft.includes(k)!==PERM[basis].includes(k)?'data-zelf="1"':''}><span>${esc(l)}</span></label>`).join('')}</div></div>`).join('')}
+    <p class="muted full" style="margin:0;font-size:12.5px">Vandaag en Inbox ziet elke medewerker. Team &amp; rechten, Automations, Mailbuilder en Instellingen blijven voor de directie.</p></form>`,
+    `${ctx.invite?'<button class="btn" data-act="rol-terug">Terug</button>':'<button class="btn" data-act="mclose">Annuleren</button>'}<button class="btn pri" data-act="submit">${x?'Opslaan':'Rol aanmaken'}</button>`,true); }
+R2_FORMS.rol=(f,v)=>{ const ctx=UI._rol||{}, x=ctx.id?(S.rollen||[]).find(r=>r.id===ctx.id):null; const naam=osNetjes(v.naam).slice(0,40).trim();
+  if(!naam) return fieldErr(f,'naam','Geef de rol een naam.');
+  if(rolAlle().some(r=>r.toLowerCase()===naam.toLowerCase()&&!(x&&r===x.naam))) return fieldErr(f,'naam','Er is al een rol met deze naam.');
+  const std=PERM[v.basis]||PERM.Uitvoerder, erbij=[], niet=[]; f.querySelectorAll('[data-rolk]').forEach(c=>{ const k=c.dataset.rolk; if(c.checked&&!std.includes(k)) erbij.push(k); if(!c.checked&&std.includes(k)) niet.push(k); });
+  S.rollen=S.rollen||[]; if(x){ if(x.naam!==naam) rolWie(x.naam).forEach(u=>u.sysrol=naam); Object.assign(x,{naam,basis:v.basis,erbij,niet}); } else S.rollen.push({id:uid('r'),naam,basis:v.basis,erbij,niet});
+  if(ctx.invite){ save(); render(); mUitnodigen({...ctx.invite,rol:naam}); toast(`Rol ${esc(naam)} aangemaakt en gekozen`); return; }
+  const u=ctx.uid?(emp(ctx.uid)||S.extraUsers.find(e=>e.id===ctx.uid)):null; if(u) u.sysrol=naam;
+  closeModal(); commit(x?`Rol ${esc(naam)} opgeslagen`:u?`Rol ${esc(naam)} aangemaakt. ${esc(u.naam)} is nu ${esc(naam)}`:`Rol ${esc(naam)} aangemaakt`); };
+function tbRollen(){ const E=S.rollen||[], R=rolAlle(), hoog=Math.max(...R.map(r=>r.length))*8+28; const n=x=>rolWie(x.naam).length;
+  const rijen=SECTIONS.flatMap(s=>s.r.map(([k,l])=>[k,l,s.l]));
+  return `<div class="card tb-rol"><div class="card-h"><h3>Eigen <em>rollen</em></h3><button class="btn sm pri" data-act="rol-new">${ic('plus')}Nieuwe rol</button></div><div class="card-b">${E.map(x=>`<div class="li"><span class="ic blue">${ic('badge')}</span><div class="tx"><b>${esc(x.naam)}</b><small>Bouwt voort op ${esc(rolBasis(x.naam))} · ${n(x)?`${n(x)} ${n(x)===1?'gebruiker':'gebruikers'}`:'nog niet in gebruik'}</small></div><div class="acts"><button class="btn sm" data-act="rol-edit" data-id="${x.id}">${ic('edit')}Aanpassen</button><button class="btn sm ghost danger" data-act="rol-del" data-id="${x.id}" aria-label="Rol ${esc(x.naam)} verwijderen">${ic('trash')}</button></div></div>`).join('')||'<p class="muted" style="margin:0">Nog geen eigen rollen. Past een vaste rol niet helemaal? Maak er een die erop voortbouwt en kies zelf de schermen.</p>'}</div></div>
+  <div class="card tw"><table class="t perm"><thead><tr><th>Scherm</th>${R.map(r=>`<th style="writing-mode:vertical-rl;transform:rotate(180deg);height:${hoog}px">${esc(r)}</th>`).join('')}</tr></thead><tbody>${rijen.map(([k,l,g])=>`<tr><td>${esc(l)}${l===g?'':` <span class="muted" style="font-size:11px">${esc(g)}</span>`}</td>${R.map(r=>`<td>${allowed(r,k)?'<span class="y">●</span>':'<span class="n">·</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }
+document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act="rol-new"],[data-act="rol-edit"],[data-act="rol-del"],[data-act="rol-terug"]'); if(!el) return; e.preventDefault(); e.stopPropagation(); if(!CAN_PREVIEW) return;
+  const a=el.dataset.act; if(a==='rol-new') return mRol({}); if(a==='rol-edit') return mRol({id:el.dataset.id}); if(a==='rol-terug') return mUitnodigen({...(UI._rol||{}).invite,rol:''});
+  const x=(S.rollen||[]).find(r=>r.id===el.dataset.id); if(!x) return; const wie=rolWie(x.naam);
+  if(wie.length) return toast(`${esc(wie.slice(0,3).map(u=>u.naam).join(', '))}${wie.length>3?` en ${wie.length-3} anderen`:''} ${wie.length===1?'heeft':'hebben'} deze rol nog. Kies daar eerst een andere rol.`,'warn');
+  mConfirm('Rol verwijderen',`De rol <b>${esc(x.naam)}</b> verdwijnt uit alle rolkeuzes. Niemand heeft deze rol.`,'Verwijderen',()=>{ S.rollen=S.rollen.filter(r=>r!==x); },true); },true);
+document.addEventListener('change',e=>{ const t=e.target; if(!t||!t.closest) return; if(t.id==='iv-r'&&t.value===ROL_NIEUW) return mRol({invite:formData(t.form)}); if(t.dataset.rolk){ t.dataset.zelf='1'; return; }
+  const f=t.name==='basis'&&t.closest('form[data-form="rol"]'); if(!f) return; /* andere basis: de schermen volgen die rol, wat je zelf omzette blijft zoals je het zette */
+  f.querySelectorAll('[data-rolk]').forEach(c=>{ if(!c.dataset.zelf) c.checked=PERM[t.value].includes(c.dataset.rolk); }); });
+
 /* ---------- Teambeheer: een gedeactiveerd account helemaal verwijderen ----------
    Deactiveren sluit alleen de inlog; verwijderen haalt de persoon uit emps/extraUsers en de server gooit het account weg
    (People::reconcile). Wat nog aan de persoon hing, wordt eerst losgemaakt; oud werk (werkbonnen, uren, afgeronde taken,
@@ -7276,7 +7336,7 @@ document.addEventListener('submit',e=>{ const f=e.target.closest&&e.target.close
 /* =========================================================
    Renovion Groep: koppeling met de server
    ========================================================= */
-try{ const v=sessionStorage.getItem('rn-viewas'); if(CAN_PREVIEW&&v&&ROLES.includes(v)&&v!==ME_ROL) UI.viewAs=v; }catch(e){}
+try{ const v=sessionStorage.getItem('rn-viewas'); if(CAN_PREVIEW&&v&&rolAlle().includes(v)&&v!==ME_ROL) UI.viewAs=v; }catch(e){}
 document.addEventListener('change',e=>{ const t=e.target; if(t&&t.dataset&&t.dataset.pfsort){ UI.pfSort=t.value; render(); } });
 /* Nieuwe accounts en nieuwe wachtwoorden: de uitnodiging gaat per mail (als er een mailserver is). De inloglink en het
    tijdelijke wachtwoord komen één keer in beeld, om zelf door te sturen of als de mail niet aankomt. */
@@ -7509,8 +7569,8 @@ function pvVak(t){ const out=[]; for(const [re,v] of PV_VAK) if(re.test(t||'')) 
 function pvPast(e,vak){ return vak.some(v=>[e.rol,...(e.specs||[])].some(x=>String(x||'').toLowerCase()===v.toLowerCase())); }
 function pvWd(d){ while(isWeekend(d)) d=addDays(d,1); return d; }
 function pvOpen(p){ return !!(p&&p.planVoorstel&&p.planVoorstel.status==='open'&&(p.planVoorstel.regels||[]).length); }
-function pvMag(){ return !IS_EXTERNAL&&['Superadmin','Directie','Projectleider','Werkvoorbereider'].includes(curRol()); }
-function pvZiet(){ return !IS_EXTERNAL&&curRol()!=='Uitvoerder'; }
+function pvMag(){ return !IS_EXTERNAL&&['Superadmin','Directie','Projectleider','Werkvoorbereider'].includes(rolBasis(curRol())); }
+function pvZiet(){ return !IS_EXTERNAL&&rolBasis(curRol())!=='Uitvoerder'; }
 function pvSpan(v){ const r=v.regels; return {start:r.map(x=>x.start).sort()[0],eind:r.map(x=>x.end).sort().pop(),uren:Math.round(r.reduce((s,x)=>s+(+x.uren||0),0)*10)/10}; }
 function pvSom(v){ const n=v.regels.length, sp=pvSpan(v); return `${n} ${n===1?'blok':'blokken'}, ${fmtD(sp.start)} t/m ${fmtD(sp.eind)}`; }
 /* bezet = ingepland, afwezig, of al genoemd in het voorstel van een ander project */
@@ -9507,7 +9567,7 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
 
 /* ---------- Ronde 39u · Per klus: overeenkomsten onderaannemers aanvinken, namens Renovion tekenen, aanbieden in portaal ---------- */
 /* (het prototype maakte hier een demomedewerker Robert aan; in de app is dat een echte medewerker, gekozen in Instellingen › Begrotingscontrole) */
-const KD_SIGNERS=()=>S.emps.filter(e=>e.type!=='partner'&&e.status!=='gedeactiveerd'&&(['Superadmin','Directie','Projectleider'].includes(e.sysrol)||/Directie|Projectle|Projectman/.test(e.rol||'')));
+const KD_SIGNERS=()=>S.emps.filter(e=>e.type!=='partner'&&e.status!=='gedeactiveerd'&&(['Superadmin','Directie','Projectleider'].includes(rolBasis(e.sysrol))||/Directie|Projectle|Projectman/.test(e.rol||'')));
 function klusSubs(p){ const ids=new Set(); (S.rfqs||[]).filter(r=>r.pid===p.id&&r.awardedTo).forEach(r=>ids.add(r.awardedTo)); (S.werkbonnen||[]).filter(w=>w.pid===p.id).forEach(w=>{ const s=S.subs.find(x=>x.empId&&x.empId===w.emp); if(s) ids.add(s.id); }); (S.pdocs||[]).filter(d=>d.pid===p.id).forEach(d=>ids.add(d.sid)); (S.subInv||[]).filter(x=>x.pid===p.id).forEach(x=>ids.add(x.sid)); (p.kdSubs||[]).forEach(id=>ids.add(id)); return [...ids].map(sub).filter(Boolean); }
 function kdStatus(p,s,k){ const x=PPK.find(y=>y.k===k); const L=(S.pdocs||[]).filter(d=>d.sid===s.id&&d.k===k&&d.status!=='vervangen'&&d.status!=='ingetrokken'&&(!x.klus||d.pid===p.id)).sort((a,b)=>b.v-a.v); const d=L[0];
   if(d) return d.status==='getekend'?{c:'ok',t:'Getekend '+fmtD(d.signedAt),done:1,d}:{c:'warn',t:'In portaal, wacht op partner',open:1,d};
@@ -9826,7 +9886,7 @@ function r39Normalize(){ S.subInv=S.subInv||[];
 const PP2_TABS=[['start','Overzicht'],['uitnodigingen','Prijsaanvragen'],['klussen','Mijn opdrachten'],['agenda','Beschikbaarheid'],['documenten','Documenten'],['facturen','Facturen'],['vragen','Vragen'],['gegevens','Mijn gegevens'],['info','Hoe wij werken']];
 ppxHist=function(){ return {}; };
 ppxInfo=function(s){ const E=id=>S.emps.find(e=>e.id===id)||{}; const ps=pivProjects(s); const pl=[...new Set(ps.map(p=>p.leider).filter(Boolean))].map(E).filter(e=>e.naam); const o=hsO();
-  const uitv=(S.emps||[]).find(e=>e.sysrol==='Uitvoerder'&&e.type!=='partner'&&e.status!=='gedeactiveerd');
+  const uitv=(S.emps||[]).find(e=>rolBasis(e.sysrol)==='Uitvoerder'&&e.type!=='partner'&&e.status!=='gedeactiveerd');
   const C=[...pl.map(e=>[e,'Projectleider van uw klus',ps.filter(p=>p.leider===e.id).map(p=>p.naam).slice(0,2).join(', ')]),[E(osWvb()),'Werkvoorbereiding & planning','Planning, werkbonnen, materiaal'],uitv?[uitv,'Uitvoerder','Op de bouwplaats, oplevering en kwaliteit']:null,[{naam:'Administratie',tel:o.tel,mail:o.mail},'Facturen en betalingen','Ma t/m vr 8:30–16:30'],[E(whoRole('Directie','Superadmin')),'Partnerbeheer','Overeenkomsten, tarieven en keurmerk']].filter(Boolean).filter((x,i,a)=>x[0].naam&&a.findIndex(y=>y[0].naam===x[0].naam)===i);
   return `<div class="card"><div class="card-h"><h3>Zo werken wij samen</h3></div><div class="card-b"><ol class="ppx-steps">${PPX_STEPS.map(([t,d],i)=>`<li><span>${i+1}</span><b>${t}</b><small>${d}</small></li>`).join('')}</ol></div></div>
   <div class="grid ppx-g2"><div class="card"><div class="card-h"><h3>Veelgestelde vragen</h3></div><div class="card-b ppx-faq">${PPX_FAQ.map(([q,a],i)=>`<details ${i===0?'open':''}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div></div>

@@ -90,6 +90,7 @@ final class People
         }
 
         $created = [];
+        $this->syncRoles($accepted);
 
         foreach ($accepted as $path => [, $value]) {
             $partner = self::isPartnerPath($path);
@@ -132,7 +133,7 @@ final class People
                 ?? ($mail !== '' ? User::query()->where('demo', false)->whereRaw('lower(email) = ?', [$mail])->first() : null);
 
             $active = ($person['status'] ?? 'actief') !== 'gedeactiveerd';
-            $role = UserRole::fromLabel($person['sysrol'] ?? null);
+            $role = Roles::base($person['sysrol'] ?? null); // een eigen rol krijgt de rechten van zijn vaste rol
 
             if (! $account) {
                 if ($mail === '' || ! filter_var($mail, FILTER_VALIDATE_EMAIL) || ! $active
@@ -177,6 +178,35 @@ final class People
         }
 
         return $created;
+    }
+
+    /**
+     * Een eigen rol die op een andere vaste rol gaat voortbouwen, wijzigt de
+     * accounts van iedereen die hem al heeft.
+     *
+     * @param  array<string, array{0: ?string, 1: ?string}>  $accepted
+     */
+    private function syncRoles(array $accepted): void
+    {
+        $names = [];
+        foreach ($accepted as $path => [$old, $value]) {
+            if (Roles::isRolePath($path)) {
+                foreach ([$old, $value] as $json) {
+                    $names[] = $json !== null ? (json_decode($json, true)['naam'] ?? null) : null;
+                }
+            }
+        }
+        $names = array_filter($names);
+        if (! $names) {
+            return;
+        }
+
+        foreach (OsRow::query()->whereIn('collection', ['emps', 'extraUsers'])->whereNotNull('value')->get(['path', 'value']) as $row) {
+            $person = json_decode((string) $row->value, true);
+            if (is_array($person) && in_array($person['sysrol'] ?? null, $names, true)) {
+                User::query()->where('demo', false)->where('person_id', Layout::keyOf($row->path))->update(['role' => Roles::base($person['sysrol'])->value]);
+            }
+        }
     }
 
     /**
