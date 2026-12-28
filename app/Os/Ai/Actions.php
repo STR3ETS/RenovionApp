@@ -280,8 +280,8 @@ final class Actions
             'begroting_opnieuw' => $project(true) ?? $this->budgetOpen($a['project_id']) ?? $this->offerOpen($a['project_id']),
             'begroting_vervangen' => $project(true) ?? (($this->s->project($a['project_id'])['begroting'] ?? null) ? $this->budgetOpen($a['project_id']) : null) ?? $this->offerOpen($a['project_id'])
                 ?? ($this->newChapters($a) ? null : 'ontbreekt: hoofdstukken met regels (omschrijving, hoeveelheid, eenheid en prijzen)'),
-            'aanvraag' => $need('naam') ?? (empty($a['mailadres']) || filter_var($a['mailadres'], FILTER_VALIDATE_EMAIL) ? null : 'mailadres is ongeldig'),
-            'lead' => $need('naam') ?? (empty($a['mailadres']) || filter_var($a['mailadres'], FILTER_VALIDATE_EMAIL) ? null : 'mailadres is ongeldig') ?? $person($a['eigenaar'] ?? null) ?? ($date($a['datum'] ?? null) ? null : 'datum moet JJJJ-MM-DD zijn'),
+            'aanvraag' => $need('naam') ?? $this->contactProblem($a),
+            'lead' => $need('naam') ?? $this->contactProblem($a) ?? $person($a['eigenaar'] ?? null) ?? ($date($a['datum'] ?? null) ? null : 'datum moet JJJJ-MM-DD zijn'),
             'klant' => $need('naam') ?? $this->clientProblem($a),
             'klant_bijwerken' => $need('klant_id') ?? ($this->s->client((string) $a['klant_id']) ? null : 'klant '.$a['klant_id'].' bestaat niet') ?? $this->unknownField($a, array_keys(self::EDIT_CLIENT)) ?? $this->contactProblem($a) ?? $this->renameProblem($a)
                 ?? ($this->clientChanges($a) ? null : 'er verandert niets: geef minstens een gegeven dat anders is dan nu ('.implode(', ', array_keys(self::EDIT_CLIENT)).')'),
@@ -423,8 +423,58 @@ final class Actions
         return match (true) {
             ! empty($a['mailadres']) && ! filter_var($a['mailadres'], FILTER_VALIDATE_EMAIL) => 'mailadres is ongeldig',
             ! empty($a['soort']) && ! in_array($a['soort'], ['Particulier', 'Zakelijk'], true) => 'soort moet Particulier of Zakelijk zijn',
+            ! empty($a['btw_nummer']) && ($error = self::vatProblem((string) $a['btw_nummer'])) !== null => 'btw_nummer '.$a['btw_nummer'].' is verkeerd gelezen: '.$error.'. Raad niet: lees je het niet duidelijk anders, laat btw_nummer dan weg en zeg in gevolgen dat de gebruiker het zelf moet overnemen',
+            ! empty($a['kvk']) && ! preg_match('/^\d{8}$/', (string) preg_replace('/[\s.]/', '', (string) $a['kvk'])) => 'kvk '.$a['kvk'].' is verkeerd gelezen: een KvK-nummer heeft 8 cijfers. Raad niet: laat kvk weg en zeg in gevolgen dat de gebruiker het zelf moet overnemen',
             default => null,
         };
+    }
+
+    /**
+     * Klopt een Nederlands btw-nummer? De vorm is NL, 9 cijfers, B en 2 cijfers, en de cijfers hebben een controlegetal: de
+     * elfproef, of bij eenmanszaken (sinds 2020) mod 97. Zo valt een cijfer op dat van een foto verkeerd is gelezen.
+     */
+    public static function vatProblem(string $number): ?string
+    {
+        $n = strtoupper((string) preg_replace('/[^a-z0-9]/i', '', $number));
+        if (! str_starts_with($n, 'NL')) {
+            return null; // een buitenlands nummer kennen we niet
+        }
+        if (! preg_match('/^NL(\d{9})B(\d{2})$/', $n, $m)) {
+            return 'een Nederlands btw-nummer is NL, 9 cijfers, een B en 2 cijfers';
+        }
+        $sum = -(int) $m[1][8];
+        for ($i = 0; $i < 8; $i++) {
+            $sum += (int) $m[1][$i] * (9 - $i);
+        }
+        $rest = 0;
+        foreach (str_split('2321'.$m[1].'11'.$m[2]) as $digit) {
+            $rest = ($rest * 10 + (int) $digit) % 97;
+        }
+
+        return $sum % 11 === 0 || $rest === 1 ? null : 'het controlegetal klopt niet, er is minstens één cijfer anders';
+    }
+
+    /** Domeinen die bijna altijd een leesfout of typfout zijn (email.com bestaat wel, dus het blijft een vraag). */
+    private const MAIL_TYPOS = ['email.com' => 'gmail.com', 'gmial.com' => 'gmail.com', 'gmai.com' => 'gmail.com', 'gmal.com' => 'gmail.com', 'gnail.com' => 'gmail.com', 'qmail.com' => 'gmail.com', 'gmail.co' => 'gmail.com', 'gmail.nl' => 'gmail.com', 'hotmial.com' => 'hotmail.com', 'hotmai.com' => 'hotmail.com', 'outlok.com' => 'outlook.com'];
+
+    /**
+     * Wat er in een voorstel twijfelachtig uitziet, voor de kaart. Het houdt niets tegen: de gebruiker kijkt het na.
+     *
+     * @return list<string>
+     */
+    public function doubts(array $actions): array
+    {
+        $out = [];
+        foreach ($actions as $a) {
+            foreach (['mailadres', 'aan'] as $field) {
+                [$name, $domain] = explode('@', mb_strtolower((string) ($a[$field] ?? ''))) + ['', ''];
+                if (isset(self::MAIL_TYPOS[$domain])) {
+                    $out[] = 'Het mailadres eindigt op @'.$domain.'. Is het '.$name.'@'.self::MAIL_TYPOS[$domain].'?';
+                }
+            }
+        }
+
+        return array_values(array_unique($out));
     }
 
     /** Een nieuwe klant: niet als hij er al is (zelfde naam, mailadres, KvK- of btw-nummer). */
@@ -745,6 +795,13 @@ final class Actions
 
                 return is_numeric($number) && (float) $number >= 0 ? (float) $number : $fail('vul een bedrag of aantal in, zoals 1250,00.');
             default:
+                if ($key === 'btw_nummer' && ($error = self::vatProblem($text)) !== null) {
+                    $fail($error.'.');
+                }
+                if ($key === 'kvk' && ! preg_match('/^\d{8}$/', (string) preg_replace('/[\s.]/', '', $text))) {
+                    $fail('een KvK-nummer heeft 8 cijfers.');
+                }
+
                 return mb_substr($text, 0, $kind === 'lang' ? 20000 : 300);
         }
     }

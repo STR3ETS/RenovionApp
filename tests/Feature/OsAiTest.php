@@ -367,7 +367,7 @@ class OsAiTest extends TestCase
     /** Een nieuwe klant met een project dat al klaar is, zoals Nova het van een foto van een papieren factuur maakt. */
     private function scanned(array $extra = []): array
     {
-        return $extra + ['type' => 'project', 'naam' => 'Bouwservice Test', 'soort' => 'Zakelijk', 'mailadres' => 'info@bouwservice.example', 'btw_nummer' => 'NL123456789B01', 'klant_adres' => 'Kerkstraat 1', 'klant_postcode' => '1811 AA', 'klant_plaats' => 'Alkmaar',
+        return $extra + ['type' => 'project', 'naam' => 'Bouwservice Test', 'soort' => 'Zakelijk', 'mailadres' => 'info@bouwservice.example', 'btw_nummer' => 'NL123456782B01', 'klant_adres' => 'Kerkstraat 1', 'klant_postcode' => '1811 AA', 'klant_plaats' => 'Alkmaar',
             'adres' => 'Dorpsweg 9', 'plaats' => 'Heiloo', 'soort_werk' => 'Stucwerk', 'stand' => 'klaar', 'bedrag' => 5021, 'btw_tarief' => 0,
             'facturen' => [['nummer' => 'R2026260', 'datum' => '2026-12-18', 'vervaldatum' => '2027-01-01', 'bedrag' => 5021, 'omschrijving' => 'Stucwerk volgens afspraak', 'betaald' => true]]];
     }
@@ -388,7 +388,7 @@ class OsAiTest extends TestCase
         $pid = 'PD-'.now()->year.'-0001';
         $project = $this->row('projects/'.$pid);
         $client = $this->client('Bouwservice Test');
-        $this->assertSame(['Kerkstraat 1', '1811 AA', 'Alkmaar', 'NL123456789B01'], [$client['adres'], $client['postcode'], $client['plaats'], $client['btw']]);
+        $this->assertSame(['Kerkstraat 1', '1811 AA', 'Alkmaar', 'NL123456782B01'], [$client['adres'], $client['postcode'], $client['plaats'], $client['btw']]);
         $this->assertSame([$client['id'], 'Dorpsweg 9', 'Heiloo', 8, 100, 0, true], [$project['clientId'], $project['adres'], $project['plaats'], $project['phase'], $project['progress'], $project['btwPct'], $project['achteraf']]);
         $this->assertSame('Ingescand', $project['docs'][0]['cat']);
 
@@ -563,6 +563,35 @@ class OsAiTest extends TestCase
         $this->assertSame([5012.5, 1], [(float) $project['waarde'], count($project['termijnen'])]);
         $this->assertSame(5012.5, (float) $this->row('invoices/R2026260')['bedrag']);
         $this->assertNotNull(collect((new StateReader($this->admin))->list('tasks'))->firstWhere('titel', 'HRidder Bouwservice nabellen'));
+    }
+
+    /** Van een te kleine foto las Nova NL188309587901 en @email.com; beide kwamen zonder waarschuwing op de klantkaart. */
+    public function test_een_verkeerd_gelezen_nummer_of_mailadres_valt_op(): void
+    {
+        foreach (['NL123456782B01', 'NL 1234.56.782.B01', 'BE0123456789'] as $good) {
+            $this->assertNull(Actions::vatProblem($good), $good);
+        }
+        // zonder B, één cijfer anders, te kort
+        foreach (['NL188309587901', 'NL188309587B01', 'NL123456789B01', 'NL12345678B01'] as $bad) {
+            $this->assertNotNull(Actions::vatProblem($bad), $bad);
+        }
+        foreach ([['btw_nummer' => 'NL188309587901'], ['kvk' => '5599728']] as $wrong) {
+            foreach ([$this->scanned($wrong), ['type' => 'klant_bijwerken', 'klant_id' => 'c1'] + $wrong, ['type' => 'aanvraag', 'naam' => 'Nieuw'] + $wrong] as $action) {
+                try {
+                    $this->actions()->check([$action]);
+                    $this->fail('had geweigerd moeten worden: '.json_encode($wrong));
+                } catch (ActionException $e) {
+                    $this->assertStringContainsString('verkeerd gelezen', $e->getMessage());
+                }
+            }
+        }
+
+        $list = [$this->scanned(['mailadres' => 'info@email.com'])];
+        $this->assertSame(['Het mailadres eindigt op @email.com. Is het info@gmail.com?'], $this->actions()->doubts($list));
+        Cache::put('nova-voorstel:p5', ['user' => $this->admin->id, 'acties' => $list], 60);
+        $edit = fn (string $field, string $value) => $this->actingAs($this->admin)->postJson('/os/nova/p5/aanpassen', ['velden' => [['actie' => 0, 'veld' => $field, 'waarde' => $value]]]);
+        $edit('btw_nummer', 'NL188309587901')->assertUnprocessable()->assertJsonPath('veld.veld', 'btw_nummer');
+        $edit('mailadres', 'info@gmail.com')->assertOk()->assertJsonPath('twijfel', []);
     }
 
     public function test_een_verbeterd_voorstel_wordt_opnieuw_gecontroleerd(): void

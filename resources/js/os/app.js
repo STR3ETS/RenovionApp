@@ -1543,7 +1543,7 @@ function paperForm(name,src){
   <div class="f full"><label for="pp-sig">Afgetekend door</label><input class="in" id="pp-sig" name="getekend" value="${esc(client(p.clientId).contact||'')}"></div></form>`;
   document.querySelector('#layer .mf').innerHTML=`<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="submit">Werkbon aanmaken (ter controle)</button>`;
 }
-function downscale(file,max){ return new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>{ const img=new Image(); img.onload=()=>{ const r=Math.min(1,max/Math.max(img.width,img.height)); const c=document.createElement('canvas'); c.width=Math.round(img.width*r); c.height=Math.round(img.height*r); c.getContext('2d').drawImage(img,0,0,c.width,c.height); res(c.toDataURL('image/jpeg',.6)); }; img.onerror=()=>res(null); img.src=fr.result; }; fr.onerror=()=>res(null); fr.readAsDataURL(file); }); }
+function downscale(file,max,q){ return new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>{ const img=new Image(); img.onload=()=>{ const r=Math.min(1,max/Math.max(img.width,img.height)); const c=document.createElement('canvas'); c.width=Math.round(img.width*r); c.height=Math.round(img.height*r); c.getContext('2d').drawImage(img,0,0,c.width,c.height); res(c.toDataURL('image/jpeg',q||.6)); }; img.onerror=()=>res(null); img.src=fr.result; }; fr.onerror=()=>res(null); fr.readAsDataURL(file); }); }
 function bindSig(id){ const cv=$('#'+id); if(!cv) return; const r=cv.getBoundingClientRect(); cv.width=r.width*2; cv.height=r.height*2; const ctx=cv.getContext('2d'); ctx.scale(2,2); ctx.lineWidth=2.2; ctx.lineCap='round'; ctx.strokeStyle=getComputedStyle(document.body).color; let dn=false; UI.wbSigned=false; const pos=e=>{ const b=cv.getBoundingClientRect(); return [e.clientX-b.left,e.clientY-b.top]; };
   cv.onpointerdown=e=>{ dn=true; cv.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); }; cv.onpointermove=e=>{ if(!dn) return; ctx.lineTo(...pos(e)); ctx.stroke(); UI.wbSigned=true; }; cv.onpointerup=()=>dn=false; }
 function wbLog(w,t){ w.log.push({d:TODAY,t}); }
@@ -7482,8 +7482,8 @@ novaAsk=function(q){ q=String(q||'').trim(); if(!q||UI.novaTyping) return; if(!O
   OSB.api(OSB.urls.nova,{method:'POST',body:{vraag:q,geschiedenis:hist,project:(novaCtx()||{}).p?novaCtx().p.id:null,werkwijze:S.prefs.novaMode||'bevestigen',scherm:route()}})
     .then(res=>{ UI.novaTyping=null; UI.novaMsgs.push({r:'u',t:q}); if(res.tekst) UI.novaMsgs.push({r:'n',html:osNovaText(res.tekst)});
       for(const p of res.voorstellen||[]){ const velden=p.velden||[], card={begrepen:p.begrepen,data:p.data||'',changes:p.changes.map(esc),changesText:p.changes,gevolg:esc(p.gevolg||'')};
-        if(S.prefs.novaMode==='auto'&&p.safe){ UI.novaMsgs.push({r:'p',id:p.id,p:card,velden,server:true,state:'bezig'}); osNovaConfirm(p.id,true); }
-        else UI.novaMsgs.push({r:'p',id:p.id,p:card,velden,server:true}); }
+        if(S.prefs.novaMode==='auto'&&p.safe){ UI.novaMsgs.push({r:'p',id:p.id,p:card,velden,twijfel:p.twijfel,server:true,state:'bezig'}); osNovaConfirm(p.id,true); }
+        else UI.novaMsgs.push({r:'p',id:p.id,p:card,velden,twijfel:p.twijfel,server:true}); }
       renderNova(); })
     .catch(err=>{ UI.novaTyping=null; UI.novaMsgs.push({r:'u',t:q}); UI.novaMsgs.push({r:'n',html:'<span class="nv-err">'+esc(err.message||'Nova is nu niet bereikbaar.')+'</span>'}); renderNova(); }); };
 function osNovaConfirm(id,auto){ const m=UI.novaMsgs.find(x=>x.id===id); if(m) m.state='bezig'; renderNova();
@@ -10271,7 +10271,7 @@ function nvpVeld(o,g,v){ const key=nvpKey(g,v), id=`nvp-${o.id}-${key.replace(/\
   return `<div class="f ${v.soort==='lang'||/^(naam|projectnaam|titel|onderwerp|omschrijving)$/.test(v.veld)?'full':''}"><label for="${id}">${esc(v.label)}</label>${veld}${er}</div>`; }
 function nvpForm(o){ return `<div class="nvp" data-nvp="${esc(o.id)}">${o.fout&&!o.foutVeld?`<div class="alert bad" role="alert">${ic('alert')}<div class="grow">${esc(o.fout)}</div></div>`:''}${(o.velden||[]).map(g=>`<fieldset><legend>${esc(g.kop)}</legend><div class="fg">${g.velden.map(v=>nvpVeld(o,g,v)).join('')}</div></fieldset>`).join('')}</div>`; }
 function nvpKnoppen(o,sm){ return `<button class="btn ${sm||''}" data-act="nvp-x" data-id="${esc(o.id)}" ${o.slaat?'disabled':''}>Terug</button><button class="btn pri ${sm||''}" data-act="nvp-ok" data-id="${esc(o.id)}" ${o.slaat?'disabled':''}>${ic('check')}${o.slaat?'Bezig…':'Overnemen'}</button>`; }
-function nvpMelding(o){ return o.melding?`<div class="alert info">${ic('users')}<div class="grow">${esc(o.melding)}</div></div>`:''; }
+function nvpMelding(o){ return (o.melding?`<div class="alert info">${ic('users')}<div class="grow">${esc(o.melding)}</div></div>`:'')+(o.twijfel||[]).map(t=>`<div class="alert warn">${ic('alert')}<div class="grow">${esc(t)}</div></div>`).join(''); }
 function nvpTeken(id){ const {o,scan}=nvpZoek(id); if(scan){ if(document.querySelector('#layer .fs')) mScan(); } else renderNova();
   /* na modal(), dat 30 ms na het tekenen de cursor in het eerste veld zet */
   setTimeout(()=>{ const box=document.querySelector(`[data-nvp="${id}"]`); if(!box||!o) return; const err=box.querySelector('.in.err'); if(err){ err.scrollIntoView({block:'center'}); err.focus({preventScroll:true}); return; }
@@ -10282,7 +10282,7 @@ async function nvpKlaar(id){ const {o,scan}=nvpZoek(id); if(!o||!o.bew||o.slaat)
   if(!wijzig.length){ Object.assign(o,{bew:false,edit:null,fout:'',foutVeld:null}); return nvpTeken(id); }
   Object.assign(o,{slaat:true,fout:'',foutVeld:null}); nvpTeken(id);
   try{ const r=await OSB.api(OSB.urls.novaAmend.replace('__ID__',encodeURIComponent(id)),{method:'POST',body:{velden:wijzig}});
-    Object.assign(o,{velden:r.velden,melding:r.melding,aangepast:true,bew:false,edit:null});
+    Object.assign(o,{velden:r.velden,melding:r.melding,twijfel:r.twijfel,aangepast:true,bew:false,edit:null});
     if(scan) o.changes=r.changes; else Object.assign(o.p,{changes:r.changes.map(esc),changesText:r.changes}); }
   catch(err){ o.fout=err.message||'Aanpassen lukte niet.'; const w=err.veld; o.foutVeld=w?nvpKey(w,w):null; }
   o.slaat=false; nvpTeken(id); }
@@ -10303,7 +10303,11 @@ render();
    van het dossier (categorie Ingescand, de klant ziet die niet). Een venster dat je per ongeluk sluit, staat er bij het openen
    weer zoals het was (UI.scan). Een project dat klaar is krijgt `achteraf`: de automations maken er niets meer voor aan.
    ========================================================= */
-const FS_MAX=6;
+const FS_MAX=6, FS_KLEIN=1200; /* kleiner dan dit (langste kant, in pixels) zijn mailadressen en nummers op een A4 niet betrouwbaar te lezen */
+/* Een kleine foto gaat vergroot naar Nova: bij een wazige foto van 481 × 640 las de AI naam en mailadres zo 5 van de 5 keer goed en op ware grootte 0 van de 5 (28 december 2026). De postcode bleef fout: vandaar de waarschuwing. In het dossier komt de foto zelf. */
+async function fsGroot(src){ const i=new Image(); i.src=src; await i.decode(); const r=1568/Math.max(i.naturalWidth,i.naturalHeight), c=document.createElement('canvas'); c.width=Math.round(i.naturalWidth*r); c.height=Math.round(i.naturalHeight*r);
+  const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(i,0,0,c.width,c.height); return c.toDataURL('image/jpeg',.85); }
+function fsKlein(F){ const k=F.files.filter(f=>f.klein); return k.length?`<div class="alert warn">${ic('alert')}<div class="grow"><b>${k.length>1?`${k.length} foto's zijn`:'Deze foto is'} erg klein (${esc(k[0].klein)} pixels).</b> Nova leest kleine letters dan snel verkeerd, zoals een mailadres of btw-nummer. Maak liever een nieuwe foto, of kies het origineel in plaats van een doorgestuurde foto.</div></div>`:''; }
 const FS_VB=[['Klant en project dat klaar is','Maak deze klant als nieuwe klant aan in het systeem en maak er een project van dat klaar is.'],['Alleen de klant','Maak deze klant als nieuwe klant aan in het systeem.'],['Nieuwe aanvraag','Maak hier een nieuwe aanvraag van.'],['Bon boeken','Boek deze bon op project ']];
 const FS_KLANT=['klant','klant_bijwerken','lead']; /* acties zonder dossier: dan hoeft de foto niet bewaard te worden */
 function fsFoto(f,i,weg){ const x=weg?`<button type="button" class="sit-x" data-act="fs-weg" data-i="${i}" aria-label="${esc(f.naam)} verwijderen">${ic('x')}</button>`:'';
@@ -10314,11 +10318,11 @@ function mScan(){ const F=UI.scan=UI.scan||{files:[],q:'',st:'form'}; const n=F.
   if(F.st==='bezig') return modal('Foto <em>inscannen</em>',`<div class="fs"><div class="thumbs sit">${F.files.map(f=>fsFoto(f)).join('')}</div><div class="extract" role="status"><span class="nv-typing" style="display:inline-flex;vertical-align:middle"><i></i><i></i><i></i></span> <b>Nova leest ${n===1?'de foto':`${n} foto's`}</b> en zet een voorstel klaar. Dat duurt meestal minder dan een minuut.</div></div>`,`<button class="btn" data-act="fs-terug">Stoppen</button>`);
   if(F.st==='klaar'){ const L=F.res.voorstellen||[], open=L.filter(p=>p.st!=='ok'), bew=open.find(p=>p.bew); const een=open.length===1?open[0]:null, bezig=L.some(p=>p.st==='bezig');
     const kaart=p=>`<div class="prop ${p.st==='ok'?'done':''}"><div class="ph2">${ic('spark')}<span>${p.st==='ok'?'Uitgevoerd':p.bew?'Voorstel aanpassen':'Dit gaat Nova doen'+(p.aangepast?', door jou aangepast':'')}</span>${!p.st&&!bew&&(p.velden||[]).length?`<button class="btn xs" data-act="nvp-open" data-id="${esc(p.id)}" ${bezig?'disabled':''}>${ic('pen')}Aanpassen</button>`:''}</div><div class="pb">${p.bew?nvpForm(p):`<ul>${p.changes.map(fsRegel).join('')}</ul>${nvpMelding(p)}`}${p.gevolg?`<div><span class="k">Let op</span><div>${esc(p.gevolg)}</div></div>`:''}</div>${!een&&!bew&&p.st!=='ok'?`<div class="pf"><button class="btn sm pri" data-act="fs-doe" data-id="${esc(p.id)}" ${bezig?'disabled':''}>${ic('check')}${p.st==='bezig'?'Bezig…':'Uitvoeren'}</button></div>`:''}</div>`;
-    return modal('Foto <em>inscannen</em>',`<div class="fs"><div class="thumbs sit">${F.files.map(f=>fsFoto(f)).join('')}</div>${F.err?`<div class="alert bad" role="alert">${ic('alert')}<div class="grow">${esc(F.err)}</div></div>`:''}${L.map(kaart).join('')}<div class="fs-tekst">${osNovaText(F.res.tekst)}</div>
+    return modal('Foto <em>inscannen</em>',`<div class="fs"><div class="thumbs sit">${F.files.map(f=>fsFoto(f)).join('')}</div>${F.err?`<div class="alert bad" role="alert">${ic('alert')}<div class="grow">${esc(F.err)}</div></div>`:''}${L.length?fsKlein(F):''}${L.map(kaart).join('')}<div class="fs-tekst">${osNovaText(F.res.tekst)}</div>
       ${L.length?'<small class="muted">Controleer namen, bedragen en datums met de foto. Een typfout herstel je zelf met Aanpassen; moet Nova iets heel anders doen, kies dan Instructie aanpassen.</small>':S.prefs.novaMode==='advies'?`<div class="alert info">${ic('spark')}<div class="grow">Nova staat bij Instellingen op Alleen adviseren en voert daarom niets uit.</div></div>`:''}</div>`,
       bew?nvpKnoppen(bew):`<button class="btn" data-act="fs-terug" ${bezig?'disabled':''}>Instructie aanpassen</button>${een?`<button class="btn pri" data-act="fs-doe" data-id="${esc(een.id)}" ${bezig?'disabled':''}>${ic('check')}${bezig?'Bezig met uitvoeren…':'Uitvoeren'}</button>`:''}`); }
   modal('Foto <em>inscannen</em>',`<div class="fs">${OSB.ai?'':`<div class="alert warn">${ic('alert')}<div class="grow">Nova heeft nog geen AI-sleutel en kan nu geen foto's lezen.</div></div>`}
-    <div class="dropz fs-drop">${n?`<div class="thumbs sit">${F.files.map((f,i)=>fsFoto(f,i,true)).join('')}${n<FS_MAX?`<button type="button" class="ph-add" data-act="fs-kies" aria-label="Nog een foto toevoegen">${ic('plus')}</button>`:''}</div>`:`<button type="button" class="fs-leeg" data-act="fs-kies">${ic('camera')}<b>Foto maken of kiezen</b><small>Factuur, werkbon, visitekaartje of bon. Slepen, plakken of een pdf kan ook.</small></button>`}${input}</div>
+    <div class="dropz fs-drop">${n?`<div class="thumbs sit">${F.files.map((f,i)=>fsFoto(f,i,true)).join('')}${n<FS_MAX?`<button type="button" class="ph-add" data-act="fs-kies" aria-label="Nog een foto toevoegen">${ic('plus')}</button>`:''}</div>`:`<button type="button" class="fs-leeg" data-act="fs-kies">${ic('camera')}<b>Foto maken of kiezen</b><small>Factuur, werkbon, visitekaartje of bon. Slepen, plakken of een pdf kan ook.</small></button>`}${input}</div>${fsKlein(F)}
     <div class="f"><label for="fs-q">Wat moet Nova hiermee doen?</label><textarea class="in" id="fs-q" rows="4" maxlength="4000" placeholder="Bijv. maak deze klant als nieuwe klant aan in het systeem en maak er een project van dat klaar is.">${esc(F.q)}</textarea></div>
     <div class="fs-vb" role="group" aria-label="Voorbeelden van een instructie">${FS_VB.map(([l],i)=>`<button type="button" class="btn xs" data-act="fs-vb" data-i="${i}">${esc(l)}</button>`).join('')}</div>
     ${F.err?`<div class="alert bad" role="alert">${ic('alert')}<div class="grow">${esc(F.err)}</div></div>`:''}
@@ -10328,15 +10332,16 @@ async function fsAdd(files){ const F=UI.scan; if(!F||F.st!=='form') return; cons
   const rest=FS_MAX-F.files.length; if(goed.length>rest) toast(`Er kunnen ${FS_MAX} foto's of pdf's tegelijk mee.`,'warn');
   for(const f of goed.slice(0,Math.max(0,rest))){
     if(f.type==='application/pdf'){ if(f.size>8e6||F.files.reduce((n,x)=>n+(x.blob?x.blob.size:0),f.size)>10e6){ toast(`${esc(f.name)} is te groot (een pdf hooguit 8 MB, samen 10 MB).`,'warn'); continue; } /* de server neemt 8 MB per bestand en 16 MB per verzoek aan */ F.files.push({naam:f.name,type:f.type,blob:f}); continue; }
-    const src=await downscale(f,2000); if(!src){ toast(`${esc(f.name)} kan niet worden gelezen. Gebruik een jpg of png.`,'warn'); continue; }
-    F.files.push({naam:'',type:'image/jpeg',src}); }
+    let src=await downscale(f,2000,.85); if(!src){ toast(`${esc(f.name)} kan niet worden gelezen. Gebruik een jpg of png.`,'warn'); continue; }
+    const im=new Image(); im.src=src; await im.decode().catch(()=>{}); const klein=Math.max(im.naturalWidth,im.naturalHeight)<FS_KLEIN?`${im.naturalWidth} × ${im.naturalHeight}`:''; if(klein) src=await downscale(f,2000,.95)||src; /* niet nog waziger maken */
+    F.files.push({naam:'',type:'image/jpeg',src,klein}); }
   /* foto's van een telefoon heten allemaal hetzelfde; een eigen naam houdt ze in het dossier uit elkaar */
   const t=new Date(), z=x=>String(x).padStart(2,'0'); F.files.forEach((f,i)=>{ if(!f.naam) f.naam=`Scan ${TODAY.split('-').reverse().join('-')} ${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}-${i+1}.jpg`; });
   F.err=''; F.urls=null; if(document.querySelector('#layer .fs')) mScan(); }
 async function fsGo(){ const F=UI.scan; if(!F||F.st!=='form') return; F.q=($('#fs-q')||{value:F.q}).value.trim();
   if(!F.files.length||!F.q){ F.err=F.files.length?'Schrijf erbij wat Nova met de foto moet doen.':'Kies eerst een foto of pdf.'; mScan(); if(F.files.length) $('#fs-q').focus(); return; }
   const nr=F.nr=(F.nr||0)+1; F.err=''; F.st='bezig'; mScan();
-  try{ const bestanden=[]; for(const f of F.files) bestanden.push({type:f.type,data:f.src?f.src.split(',')[1]:(await osFileB64(f.blob)).data});
+  try{ const bestanden=[]; for(const f of F.files) bestanden.push({type:f.type,data:f.src?(f.klein?await fsGroot(f.src):f.src).split(',')[1]:(await osFileB64(f.blob)).data});
     const res=await osAi('aiScan',{instructie:F.q,bestanden,project:(novaCtx()||{p:{}}).p.id||null,werkwijze:S.prefs.novaMode==='advies'?'advies':'bevestigen'}); if(F.nr!==nr) return; F.res=res; F.st='klaar'; }
   catch(err){ if(F.nr!==nr) return; F.st='form'; F.err=err.message||'Nova kon de foto nu niet lezen. Probeer het zo opnieuw.'; }
   if(document.querySelector('#layer .fs')) mScan(); else if(F===UI.scan) toast(F.st==='klaar'?'Nova is klaar met je foto. Open + Nieuw, Foto inscannen.':esc(F.err),F.st==='klaar'?'ok':'warn'); }
