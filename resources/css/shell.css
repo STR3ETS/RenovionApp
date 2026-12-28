@@ -494,6 +494,20 @@ form[data-zk="1"] .pt-only{display:none}
 .fs-tekst{font-size:13.5px;line-height:1.5}
 .fs-tekst p{margin:0 0 6px}
 .fs-orig{width:100%;height:auto;border-radius:10px;border:1px solid var(--border);display:block}
+.fs .prop .ph2{flex-wrap:wrap}
+.fs .prop .ph2 .btn{margin-left:auto}
+
+/* Een voorstel van Nova zelf aanpassen (nvpForm in app.js), in Foto inscannen en in het gesprek */
+.nvp{display:grid;gap:18px}
+.nvp fieldset{border:0;margin:0;padding:0;min-width:0}
+.nvp legend{padding:0;margin-bottom:8px;font-size:13.5px;font-weight:700;color:var(--text)}
+.nvp label.row{gap:8px;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer}
+.nv-panel:not(.big) .nvp .fg{grid-template-columns:1fr}
+
+/* Dossier: het potlood naast de naam */
+.pd-h1{display:flex;align-items:center;gap:10px;min-width:0}
+.pd-h1 h1{min-width:0;overflow-wrap:anywhere}
+.pd-h1 .iconbtn svg{width:16px;height:16px}
 
 /* Partnerportaal, Facturen: de namen van de vier stappen lopen op de telefoon niet in elkaar */
 @media (max-width:600px){.piv-steps b{font-size:10px;letter-spacing:-.01em}}

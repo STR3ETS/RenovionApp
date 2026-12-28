@@ -62,6 +62,7 @@ Route::middleware(['auth', 'password.chosen', 'demo.space'])->group(function () 
             // Nova en de agents
             Route::post('/nova', [AiController::class, 'ask'])->middleware('throttle:os-ai')->name('nova');
             Route::post('/nova/foto', [AiController::class, 'scan'])->middleware('throttle:os-ai')->name('ai.scan');
+            Route::post('/nova/{proposal}/aanpassen', [AiController::class, 'amend'])->name('nova.amend');
             Route::post('/nova/{proposal}/bevestigen', [AiController::class, 'confirm'])->name('nova.confirm');
             Route::post('/agents/goedkeuringen/{approval}', [AiController::class, 'decide'])->name('agents.decide');
             Route::post('/agents/ronde', [AiController::class, 'round'])->middleware('throttle:os-ai')->name('agents.round');

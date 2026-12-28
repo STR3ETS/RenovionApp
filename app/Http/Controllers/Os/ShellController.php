@@ -57,6 +57,7 @@ class ShellController extends Controller
                     'password' => route('os.password', ['person' => '__ID__']),
                     'tool' => asset('os/begtool.html'),
                     'nova' => route('os.nova'),
+                    'novaAmend' => route('os.nova.amend', ['proposal' => '__ID__']),
                     'novaConfirm' => route('os.nova.confirm', ['proposal' => '__ID__']),
                     'agentDecide' => route('os.agents.decide', ['approval' => '__ID__']),
                     'agentRound' => route('os.agents.round'),

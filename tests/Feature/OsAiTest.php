@@ -465,6 +465,134 @@ class OsAiTest extends TestCase
             ->assertOk()->assertJsonPath('project', 'PD-'.now()->year.'-0001');
     }
 
+    /** 28 december 2026: Nova stelde een andere klantnaam voor, maar de actie kende dat veld niet en sloeg het stil over. */
+    public function test_een_andere_klantnaam_loopt_mee_in_dossier_begroting_en_open_taken(): void
+    {
+        $this->rows([
+            'clients/c2' => ['id' => 'c2', 'naam' => 'HKidder Bouwservice', 'contact' => 'HKidder Bouwservice', 'soort' => 'Zakelijk', 'nr' => 'K-1016'],
+            'projects/PD-2' => ['id' => 'PD-2', 'naam' => 'Stucwerk HKidder Bouwservice', 'clientId' => 'c2', 'phase' => 2, 'activity' => [], 'begroting' => ['meta' => ['project' => 'Stucwerk HKidder Bouwservice'], 'chapters' => []]],
+            'projects/PD-3' => ['id' => 'PD-3', 'naam' => 'Eigen naam', 'clientId' => 'c2', 'phase' => 2, 'activity' => []],
+            'tasks/t1' => ['id' => 't1', 'titel' => 'Offerte maken: Stucwerk HKidder Bouwservice', 'pid' => 'PD-2', 'status' => 'todo'],
+            'autoQueue/a2:tel-c2' => ['key' => 'a2:tel-c2', 'rid' => 'a2', 't' => 'Aanvulverzoek telefoonnummer naar HKidder Bouwservice', 'pid' => 'PD-2'],
+            'tasks/t2' => ['id' => 't2', 'titel' => 'Gebeld over Stucwerk HKidder Bouwservice', 'pid' => 'PD-2', 'status' => 'afgerond'],
+        ]);
+        $list = [['type' => 'klant_bijwerken', 'klant_id' => 'c2', 'naam' => 'HRidder Bouwservice']];
+
+        $line = $this->actions()->check($list)[0];
+        $this->assertStringContainsString('naam wordt "HRidder Bouwservice"', $line);
+        $this->assertStringContainsString('dossier PD-2 heet daarna "Stucwerk HRidder Bouwservice"', $line);
+        // de contactpersoon had dezelfde naam en staat in "Aanpassen" al goed
+        $fields = array_column($this->actions()->editable($list)[0]['velden'], 'waarde', 'veld');
+        $this->assertSame(['HRidder Bouwservice', 'HRidder Bouwservice', 'Zakelijk'], [$fields['naam'], $fields['contactpersoon'], $fields['soort']]);
+        $this->assertSame([], $this->actions()->execute($this->admin, $list)['rejected']);
+
+        $client = $this->row('clients/c2');
+        $this->assertSame(['HRidder Bouwservice', 'HRidder Bouwservice', 'K-1016'], [$client['naam'], $client['contact'], $client['nr']]);
+        $project = $this->row('projects/PD-2');
+        $this->assertSame(['Stucwerk HRidder Bouwservice', 'Stucwerk HRidder Bouwservice'], [$project['naam'], $project['begroting']['meta']['project']]);
+        $this->assertStringContainsString('Dossiernaam gewijzigd', $project['activity'][0]['t']);
+        $this->assertSame('Aanvulverzoek telefoonnummer naar HRidder Bouwservice', $this->row('autoQueue/a2:tel-c2')['t']);
+        $this->assertSame('Eigen naam', $this->row('projects/PD-3')['naam']);
+        $this->assertSame('Offerte maken: Stucwerk HRidder Bouwservice', $this->row('tasks/t1')['titel']);
+        $this->assertSame('Gebeld over Stucwerk HKidder Bouwservice', $this->row('tasks/t2')['titel']);
+    }
+
+    public function test_nova_wijzigt_de_gegevens_van_een_dossier(): void
+    {
+        $list = [['type' => 'project_bijwerken', 'project_id' => 'PD-1', 'projectnaam' => 'Badkamer boven', 'adres' => 'Dorpsweg 9', 'btw_tarief' => 9]];
+        $this->assertSame('Dossier "Badkamer de Boer" bijwerken; naam wordt "Badkamer boven"; werkadres wordt "Dorpsweg 9"; btw-tarief wordt 9%', $this->actions()->check($list)[0]);
+        $this->assertSame([], $this->actions()->execute($this->admin, $list)['rejected']);
+
+        $project = $this->row('projects/PD-1');
+        $this->assertSame(['Badkamer boven', 'Dorpsweg 9', 9, 9], [$project['naam'], $project['adres'], $project['btwPct'], $project['begroting']['btw']]);
+        $this->assertSame('Familie de Boer', $this->row('clients/c1')['naam']);
+
+        $this->rows(['projects/PD-1' => ['offerte' => ['status' => 'geaccepteerd']] + $project]);
+        $this->expectExceptionMessage('btw-tarief ligt vast');
+        $this->actions()->check([['type' => 'project_bijwerken', 'project_id' => 'PD-1', 'btw_tarief' => 21]]);
+    }
+
+    public function test_een_veld_dat_nova_niet_kan_wijzigen_wordt_niet_stil_overgeslagen(): void
+    {
+        $this->rows(['tasks/t1' => ['id' => 't1', 'titel' => 'Bellen', 'status' => 'todo'], 'clients/c2' => ['id' => 'c2', 'naam' => 'Familie Bakker']]);
+        foreach ([
+            [['type' => 'klant_bijwerken', 'klant_id' => 'c1', 'telefoon' => '06 1', 'plaats' => 'Arnhem'], 'het veld plaats kan niet met klant_bijwerken'],
+            [['type' => 'klant_bijwerken', 'klant_id' => 'c1', 'naam' => 'Familie de Boer'], 'er verandert niets'],
+            [['type' => 'klant_bijwerken', 'klant_id' => 'c1', 'naam' => 'familie bakker'], 'er is al een andere klant met deze naam: c2'],
+            [['type' => 'project_bijwerken', 'project_id' => 'PD-1', 'naam' => 'Badkamer boven'], 'het veld naam kan niet met project_bijwerken'],
+            [['type' => 'project_bijwerken', 'project_id' => 'PD-1', 'projectnaam' => 'Badkamer de Boer'], 'er verandert niets'],
+            [['type' => 'taak_bijwerken', 'taak_id' => 't1', 'datum' => '2026-12-30'], 'het veld datum kan niet met taak_bijwerken'],
+        ] as [$action, $message]) {
+            try {
+                $this->actions()->check([$action]);
+                $this->fail('had geweigerd moeten worden: '.$message);
+            } catch (ActionException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+
+        $this->actions()->execute($this->admin, [['type' => 'taak_bijwerken', 'taak_id' => 't1', 'titel' => 'Terugbellen']]);
+        $this->assertSame(['Terugbellen', 'todo'], [$this->row('tasks/t1')['titel'], $this->row('tasks/t1')['status']]);
+    }
+
+    public function test_een_typfout_in_een_voorstel_is_zelf_te_verbeteren_voor_het_uitvoeren(): void
+    {
+        $list = [
+            $this->scanned(['naam' => 'HKidder Bouwservice', 'contactpersoon' => 'HKidder Bouwservice']),
+            ['type' => 'aanvraag', 'naam' => 'HKidder Bouwservice', 'soort' => 'Zakelijk', 'soort_werk' => 'Schilderwerk'],
+            ['type' => 'taak', 'titel' => 'HKidder Bouwservice nabellen'],
+        ];
+        Cache::put('nova-voorstel:p3', ['user' => $this->admin->id, 'acties' => $list], 60);
+        $fields = collect($this->actions()->editable($list))->firstWhere('kop', 'Klant')['velden'];
+        $this->assertSame(['naam', 'Naam van de klant', 'HKidder Bouwservice', true], [$fields[0]['veld'], $fields[0]['label'], $fields[0]['waarde'], $fields[0]['verplicht']]);
+
+        $res = $this->actingAs($this->admin)->postJson('/os/nova/p3/aanpassen', ['velden' => [
+            ['actie' => 0, 'factuur' => null, 'veld' => 'naam', 'waarde' => 'HRidder Bouwservice'],
+            ['actie' => 0, 'factuur' => 0, 'veld' => 'bedrag', 'waarde' => '5.012,50'],
+        ]])->assertOk();
+        $this->assertStringContainsString('Nieuw project "Stucwerk HRidder Bouwservice"', $res->json('changes.0'));
+        $this->assertStringNotContainsString('HKidder', implode(' ', $res->json('changes')));
+        $this->assertNull($this->client('HRidder Bouwservice'), 'aanpassen voert nog niets uit');
+
+        $this->actingAs($this->admin)->postJson('/os/nova/p3/bevestigen')->assertOk();
+        $clients = collect((new StateReader($this->admin))->list('clients'))->where('naam', 'HRidder Bouwservice');
+        $this->assertCount(1, $clients, 'project en aanvraag horen bij dezelfde klant');
+        $this->assertSame('HRidder Bouwservice', $clients->first()['contact']);
+        // de opdrachtsom gaat mee met de ene factuur, er blijft geen restant over
+        $project = collect((new StateReader($this->admin))->list('projects'))->firstWhere('naam', 'Stucwerk HRidder Bouwservice');
+        $this->assertSame([5012.5, 1], [(float) $project['waarde'], count($project['termijnen'])]);
+        $this->assertSame(5012.5, (float) $this->row('invoices/R2026260')['bedrag']);
+        $this->assertNotNull(collect((new StateReader($this->admin))->list('tasks'))->firstWhere('titel', 'HRidder Bouwservice nabellen'));
+    }
+
+    public function test_een_verbeterd_voorstel_wordt_opnieuw_gecontroleerd(): void
+    {
+        $edit = fn (string $field, mixed $value, int $action = 0, ?int $invoice = null) => $this->actingAs($this->admin)->postJson('/os/nova/p4/aanpassen', ['velden' => [['actie' => $action, 'factuur' => $invoice, 'veld' => $field, 'waarde' => $value]]]);
+        $store = fn (array $list) => Cache::put('nova-voorstel:p4', ['user' => $this->admin->id, 'acties' => $list], 60);
+
+        $store([$this->scanned()]);
+        $edit('naam', '')->assertUnprocessable()->assertJsonPath('veld.veld', 'naam')->assertJsonPath('message', 'Naam van de klant: dit moet ingevuld zijn.');
+        $edit('mailadres', 'geen adres')->assertUnprocessable()->assertJsonPath('veld.veld', 'mailadres');
+        $edit('datum', '2026-02-31', 0, 0)->assertUnprocessable()->assertJsonPath('veld.factuur', 0);
+        // het soort actie en het dossier liggen vast
+        foreach (['type', 'klant_id', 'project_id', 'activiteit'] as $field) {
+            $edit($field, 'x')->assertUnprocessable();
+        }
+        $this->assertSame([$this->scanned()], Cache::get('nova-voorstel:p4')['acties'], 'een afgekeurde verbetering laat het voorstel zoals het was');
+
+        // de juiste naam blijkt van een klant te zijn die er al is: geen dubbele klantkaart
+        $edit('naam', 'Familie de Boer')->assertOk()->assertJsonPath('melding', fn ($m) => str_contains($m, 'staat al in het systeem'));
+        $this->assertSame('c1', Cache::get('nova-voorstel:p4')['acties'][0]['klant_id']);
+
+        $store([['type' => 'klant_bijwerken', 'klant_id' => 'c1', 'telefoon' => '06 1']]);
+        $edit('mailadres', '')->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'leegmaken kan niet'));
+        $edit('naam', 'Familie den Boer')->assertOk()->assertJsonPath('changes.0', fn ($t) => str_contains($t, 'dossier PD-1 heet daarna "Badkamer den Boer"'));
+
+        // alleen wie het voorstel vroeg
+        $this->actingAs(User::factory()->create(['role' => UserRole::Admin]))->postJson('/os/nova/p4/aanpassen', ['velden' => [['actie' => 0, 'veld' => 'naam', 'waarde' => 'X']]])->assertUnprocessable();
+        $this->actingAs(User::factory()->create(['role' => UserRole::Klant]))->postJson('/os/nova/p4/aanpassen', ['velden' => [['actie' => 0, 'veld' => 'naam', 'waarde' => 'X']]])->assertForbidden();
+    }
+
     public function test_de_klant_krijgt_de_scan_van_zijn_factuur_niet(): void
     {
         $strip = new \ReflectionMethod(ClientScope::class, 'invoice');

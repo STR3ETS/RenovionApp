@@ -84,6 +84,25 @@ class AiController extends Controller
         return response()->json($result + ['rows' => $this->rowsSince($request)]);
     }
 
+    /** De gebruiker verbetert zelf velden in een voorstel van Nova; er wordt nog niets uitgevoerd. */
+    public function amend(Request $request, Nova $nova, string $proposal): JsonResponse
+    {
+        abort_if($request->user()->isExternal(), 403);
+        $edits = $request->validate([
+            'velden' => ['required', 'array', 'min:1', 'max:200'],
+            'velden.*.actie' => ['required', 'integer', 'min:0'],
+            'velden.*.factuur' => ['nullable', 'integer', 'min:0'],
+            'velden.*.veld' => ['required', 'string', 'max:60'],
+            'velden.*.waarde' => ['present', 'nullable'],
+        ])['velden'];
+
+        try {
+            return response()->json($nova->amend($request->user(), $proposal, $edits));
+        } catch (ActionException $e) {
+            return response()->json(['message' => $e->getMessage(), 'veld' => $e->field], 422);
+        }
+    }
+
     public function decide(Request $request, Agents $agents, string $approval): JsonResponse
     {
         abort_if($request->user()->isExternal(), 403);

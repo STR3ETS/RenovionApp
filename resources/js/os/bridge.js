@@ -317,8 +317,10 @@ export async function api(url, { method = 'GET', body, form } = {}) {
     }
     if (!res.ok) {
         let msg = 'De server gaf een fout (' + res.status + ').';
-        try { const j = await res.json(); if (j && j.message) msg = j.message; } catch (e) {}
+        let veld = null;
+        try { const j = await res.json(); if (j && j.message) msg = j.message; veld = (j && j.veld) || null; } catch (e) {}
         const err = new Error(msg);
+        err.veld = veld; // welk veld niet klopt (een voorstel van Nova aanpassen)
         err.status = res.status;
         throw err;
     }

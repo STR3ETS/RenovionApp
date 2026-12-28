@@ -54,11 +54,12 @@ final class Nova
             $messages[$last]['content'] = [...array_map(self::fileBlock(...), $files), ['type' => 'text', 'text' => $messages[$last]['content']]];
         }
 
+        $actions = new Actions($state, $today);
         $result = (new Claude)->run(
             $this->system($state, $today, $projectId, $mode, $route).($files ? "\n\n".self::scanRules(count($files)) : ''),
             $messages,
             new ReadTools($state, $today),
-            new Actions($state, $today),
+            $actions,
         );
 
         if ($files && $result['voorstellen']) {
@@ -80,8 +81,36 @@ final class Nova
 
         return [
             'tekst' => $result['tekst'] ?: ($result['voorstellen'] ? 'Ik heb een voorstel klaargezet.' : 'Daar heb ik geen antwoord op kunnen vinden.'),
-            'voorstellen' => array_map(fn ($p) => array_diff_key($p, ['acties' => 1]), $result['voorstellen']),
+            'voorstellen' => array_map(fn ($p) => array_diff_key($p, ['acties' => 1]) + ['velden' => $actions->editable($p['acties'])], $result['voorstellen']),
         ];
+    }
+
+    /**
+     * De gebruiker verbetert zelf iets in een voorstel (een typfout, een verkeerd gelezen bedrag). Het verbeterde voorstel wordt
+     * opnieuw gecontroleerd en vervangt het bewaarde; uitvoeren gebeurt pas bij bevestigen.
+     *
+     * @param  list<array{actie: int, factuur?: ?int, veld: string, waarde: mixed}>  $edits
+     * @return array{changes: list<string>, velden: list<array<string, mixed>>, melding: string}
+     */
+    public function amend(User $user, string $proposalId, array $edits): array
+    {
+        $stored = $this->stored($user, $proposalId);
+        $actions = new Actions(new StateReader($user), now()->toDateString());
+        $result = $actions->amend($stored['acties'], $edits);
+        Cache::put('nova-voorstel:'.$proposalId, ['acties' => $result['acties']] + $stored, now()->addDay());
+
+        return ['changes' => $actions->check($result['acties']), 'velden' => $actions->editable($result['acties']), 'melding' => $result['melding']];
+    }
+
+    /** @return array{user: int, acties: list<array<string, mixed>>} het bewaarde voorstel, alleen voor wie het vroeg */
+    private function stored(User $user, string $proposalId): array
+    {
+        $stored = Cache::get('nova-voorstel:'.$proposalId);
+        if (! $stored || $stored['user'] !== $user->id) {
+            throw new ActionException('Dit voorstel is verlopen of hoort niet bij jou. Vraag het Nova opnieuw.');
+        }
+
+        return $stored;
     }
 
     /**
@@ -90,10 +119,7 @@ final class Nova
      */
     public function confirm(User $user, string $proposalId, array $files = []): array
     {
-        $stored = Cache::get('nova-voorstel:'.$proposalId);
-        if (! $stored || $stored['user'] !== $user->id) {
-            throw new ActionException('Dit voorstel is verlopen of hoort niet bij jou. Vraag het Nova opnieuw.');
-        }
+        $stored = $this->stored($user, $proposalId);
         // Meteen weg, zodat twee keer drukken niet twee keer uitvoert; lukt het niet, dan blijft het voorstel staan.
         Cache::forget('nova-voorstel:'.$proposalId);
 
@@ -158,7 +184,9 @@ Je praat met {$s->myName()} (rol: {$rol}, medewerker-id: {$s->user->person_id}).
 
 Werkwijze:
 - Kijk altijd eerst in de gegevens met zoeken, dossier of overzicht voordat je iets beweert of voorstelt. Verzin geen namen, bedragen, datums of id's. Staat iets er niet in, zeg dat.
-- Wil de gebruiker dat er iets verandert of gebeurt (taak, afspraak, notitie, bericht aan klant, mail, inplannen, begrotingsregels wijzigen, toevoegen of verwijderen, de begroting eruit halen zodat de calculator opnieuw begint, nieuwe aanvraag, nieuwe lead, nieuwe klant, nieuw project), gebruik dan het gereedschap voorstel. Een aanvraag is een concrete klus en krijgt een dossier; iemand die we alleen gesproken hebben en als klant willen binnenhalen is een lead (zonder dossier). Werk dat al is afgesproken, al loopt of al klaar is, is een project (actie project, met de juiste stand). Je voert zelf niets uit: de gebruiker bevestigt. {$modeText}
+- Wil de gebruiker dat er iets verandert of gebeurt (taak, afspraak, notitie, bericht aan klant, mail, inplannen, begrotingsregels wijzigen, toevoegen of verwijderen, de begroting eruit halen zodat de calculator opnieuw begint, nieuwe aanvraag, nieuwe lead, nieuwe klant, nieuw project, gegevens of de naam van een klant of dossier verbeteren), gebruik dan het gereedschap voorstel. Een aanvraag is een concrete klus en krijgt een dossier; iemand die we alleen gesproken hebben en als klant willen binnenhalen is een lead (zonder dossier). Werk dat al is afgesproken, al loopt of al klaar is, is een project (actie project, met de juiste stand). Je voert zelf niets uit: de gebruiker bevestigt. {$modeText}
+- Een naam of gegeven verbeteren: is de klantnaam fout gespeld (ook als die fout in de projectnaam staat), stel dan klant_bijwerken voor met naam; dossiernamen en open taken lopen vanzelf mee. Gaat het alleen om de naam, het adres of andere gegevens van het dossier, dan project_bijwerken. Een factuur wijzigen kan niet via jou: dat doet de gebruiker op Facturatie met Bewerken of Corrigeren.
+- Stel alleen iets voor dat precies doet wat er gevraagd is. Bestaat er geen actie of veld voor, zeg dan eerlijk dat je dat niet kunt en waar de gebruiker het zelf doet; doe nooit alsof iets is aangepast en stel niet iets voor dat er alleen op lijkt.
 - Begroting: in het dossier staan alle regels met hun regel_id. Een regel aanpassen of weghalen doe je met begrotingsregel of begrotingsregel_verwijderen, een regel erbij met begrotingsregel_toevoegen. Plakt iemand een hele begroting of offerte (ook van een ander bedrijf of uit een AI-chat) en moet die in de begroting, stel dan begroting_vervangen voor met alle hoofdstukken en regels in de volgorde van het document (is het één lijst posten zonder hoofdstukken, dan wordt elke post een eigen hoofdstuk met de titel van de post als naam, codes 10, 20, 30 ...): omschrijving (de titel van de post), toelichting (de punten eronder, elk apart), hoeveelheid, eenheid, en prijzen per eenheid excl. btw (uren als het document uren noemt, arbeid in euro omgerekend met het uurtarief van 55, materiaal, materieel en onderaanneming apart; staat er maar één prijs per eenheid, zet die bij onderaanneming en zeg dat). Kopjes, adressen, handtekeningen, voorwaarden en algemene kosten of winst en risico zijn geen regels: die rekent de begroting zelf. Noem het totaal uit het document in je antwoord. Vraagt iemand de begroting eruit te halen of opnieuw te laten maken, stel dan begroting_opnieuw voor en zet er een taak "Begroting opnieuw maken" bij voor de calculator (of wie de gebruiker noemt). Prijzen baseer je op de prijslijst of op wat de gebruiker zegt; verzin ze niet.
 - Beantwoord elke vraag in je bericht, kort en concreet, met de cijfers en namen uit de gegevens, ook als je daarnaast een voorstel doet.
 - Kalender: {$cal}. Een dagnaam ("vrijdag") is de eerstvolgende die nog komt; is het vandaag die dag, dan bedoelt de gebruiker volgende week, tenzij er "vandaag" staat. Twijfel je, kies de logische datum en noem hem in je antwoord; vraag niet terug. Geen tijd genoemd voor een afspraak: kies 10:00 en zeg dat erbij.
