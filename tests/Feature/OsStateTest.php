@@ -705,6 +705,44 @@ class OsStateTest extends TestCase
         $this->assertFalse($rows->has('pdocs/d2') || $rows->has('subMail/m1'));
     }
 
+    public function test_een_partnerfactuur_zonder_klus_koppelt_kantoor_aan_het_project(): void
+    {
+        $admin = $this->admin();
+        $partner = $this->partner($admin);
+        $this->sync($admin, [
+            ['projects/PD-1', json_encode(['id' => 'PD-1', 'naam' => 'Badkamer', 'adres' => 'Laan 1', 'phase' => 6, 'waarde' => 9000])],
+            ['projects/PD-2', json_encode(['id' => 'PD-2', 'naam' => 'Keuken', 'phase' => 6])],
+            ['projects/PD-3', json_encode(['id' => 'PD-3', 'naam' => 'Ingetrokken klus', 'phase' => 6])],
+            ['pdocs/d1', json_encode(['id' => 'd1', 'sid' => 's1', 'pid' => 'PD-2', 'k' => 'onderaanneming', 'status' => 'getekend'])],
+            ['pdocs/d2', json_encode(['id' => 'd2', 'sid' => 's1', 'pid' => 'PD-3', 'k' => 'onderaanneming', 'status' => 'ingetrokken'])],
+        ]);
+        $file = ['naam' => 'factuur.pdf', 'size' => 1200, 'url' => '/os/bestanden/abc'];
+
+        $res = $this->sync($partner, [
+            ['subInv/i1', json_encode(['id' => 'i1', 'sid' => 's1', 'pid' => '', 'nr' => 'F-1', 'bedrag' => 500, 'oms' => 'Laan 1', 'file' => $file])],
+            ['subInv/i2', json_encode(['id' => 'i2', 'sid' => 's1', 'pid' => 'PD-2', 'nr' => 'F-2', 'bedrag' => 250, 'file' => $file])],
+            ['subInv/i3', json_encode(['id' => 'i3', 'sid' => 's1', 'pid' => 'PD-1', 'nr' => 'F-3', 'bedrag' => 10, 'file' => $file])],
+            ['subInv/i4', json_encode(['id' => 'i4', 'sid' => 's1', 'pid' => 'PD-3', 'nr' => 'F-4', 'bedrag' => 10, 'file' => $file])],
+        ])->json();
+
+        $this->assertEqualsCanonicalizing(['subInv/i3', 'subInv/i4'], $res['rejected'], 'een project dat niet van hem is kiest hij niet zelf');
+        $this->assertArrayNotHasKey('pid', $this->row('subInv/i1'));
+        $this->assertSame('/os/bestanden/abc', $this->row('subInv/i1')['file']['url']);
+        $this->assertSame('PD-2', $this->row('subInv/i2')['pid'], 'een klus uit een overeenkomst is van hem');
+
+        // kantoor koppelt de factuur; de partner ziet dan het project, maar geen bedragen ervan
+        $this->sync($admin, [['subInv/i1', json_encode([...$this->row('subInv/i1'), 'pid' => 'PD-1'])]]);
+        $rows = collect($this->actingAs($partner)->getJson('/os/staat')->json('rows'))->mapWithKeys(fn ($r) => [$r[0] => $r[1]]);
+        $this->assertSame('PD-1', json_decode($rows['subInv/i1'], true)['pid']);
+        $this->assertSame('Badkamer', json_decode($rows['projects/PD-1'], true)['naam']);
+        $this->assertSame(0, json_decode($rows['projects/PD-1'], true)['waarde']);
+        $this->assertFalse($rows->has('projects/PD-3'));
+
+        // na het indienen verandert hij niets meer, ook niet het project of het bedrag
+        $this->sync($partner, [['subInv/i1', json_encode([...$this->row('subInv/i1'), 'pid' => 'PD-2', 'bedrag' => 9999])]]);
+        $this->assertSame(['PD-1', 500], [$this->row('subInv/i1')['pid'], (int) $this->row('subInv/i1')['bedrag']]);
+    }
+
     public function test_een_partner_geeft_beschikbaarheid_door_stelt_vragen_en_dient_facturen_in(): void
     {
         $admin = $this->admin();

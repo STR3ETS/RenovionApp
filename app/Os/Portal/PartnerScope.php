@@ -73,6 +73,16 @@ final class PartnerScope
             }
         }
 
+        // Ook het project van een overeenkomst per klus en van een factuur die Renovion voor hem koppelde
+        if ($sid) {
+            foreach (OsRow::query()->whereIn('collection', ['pdocs', 'subInv'])->whereNotNull('value')->where('path', 'not like', '%/#order')->pluck('value') as $json) {
+                $x = Json::decode($json);
+                if (is_object($x) && ($x->sid ?? null) === $sid && ($x->status ?? null) !== 'ingetrokken') {
+                    $pids[] = (string) ($x->pid ?? '');
+                }
+            }
+        }
+
         $blocks = [];
         if ($person) {
             foreach (OsRow::query()->whereIn('collection', ['werkbonnen', 'blocks'])->whereNotNull('value')->where('path', 'not like', '%/#order')->get(['collection', 'path', 'value']) as $row) {
@@ -301,7 +311,10 @@ final class PartnerScope
         ], fn ($v) => $v !== ''));
     }
 
-    /** Een nieuwe factuur van de partner: altijd van zijn eigen bedrijf, op een eigen klus, met status ingediend. */
+    /**
+     * Een nieuwe factuur van de partner: altijd van zijn eigen bedrijf, met status ingediend, op een eigen klus of
+     * zonder project (zijn klus stond er niet bij); dan koppelt Renovion hem bij het beoordelen.
+     */
     private function invoice(array $scope, string $key, mixed $item): bool|string
     {
         $sid = $scope['sid'];

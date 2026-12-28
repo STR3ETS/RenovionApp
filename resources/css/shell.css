@@ -481,3 +481,6 @@ form[data-zk="1"] .pt-only{display:none}
 .lijst-h{justify-content:flex-start;margin-bottom:-6px}
 .lijst-h h2{display:flex;align-items:center;gap:8px}
 .lijst-h.sec{margin-top:14px;padding-top:22px;border-top:1px solid var(--border)}
+
+/* Partnerportaal, Facturen: de namen van de vier stappen lopen op de telefoon niet in elkaar */
+@media (max-width:600px){.piv-steps b{font-size:10px;letter-spacing:-.01em}}
