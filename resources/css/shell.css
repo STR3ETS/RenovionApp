@@ -278,6 +278,22 @@ form[data-zk="0"] .zk-only{display:none}
 .blk.pv,.mg-bar.pv{background:transparent;border:1.5px dashed;border-left:3px dashed;cursor:pointer;opacity:.85}
 .blk.pv:hover,.mg-bar.pv:hover{opacity:1;filter:none}
 .mplan-row .blk.pv{background:transparent}
+
+/* Blok uitrekken: een greep aan de linker- en rechterrand (rekGreep in app.js). Rechts is hij altijd licht te zien. */
+.mg-bar{position:relative}
+.rek{position:absolute;top:0;bottom:0;width:10px;max-width:35%;z-index:2;cursor:ew-resize;touch-action:none}
+.rek.l{left:0}.rek.r{right:0}.rek.l::after{left:1px}.rek.r::after{right:3px}
+.rek::after{content:"";position:absolute;top:50%;width:3px;height:14px;margin-top:-7px;border-radius:3px;background:currentColor;opacity:0;transition:opacity .15s}
+.blk>.rek.r::after{opacity:.22} /* in de maand pas bij aanwijzen: daar valt hij anders over de tekst */
+.blk:hover>.rek.r::after,.blk:hover>.rek::after,.mg-bar:hover>.rek::after{opacity:.4}
+.blk>.rek.r:hover::after,.blk>.rek:hover::after,.mg-bar>.rek:hover::after,.rekt>.rek.r::after,.rekt>.rek::after{opacity:.75}
+.rekt{z-index:4;box-shadow:var(--shadow-lg)}
+body.rekken,body.rekken *{cursor:ew-resize!important;user-select:none;-webkit-user-select:none}
+.rek-tip{position:fixed;z-index:320;pointer-events:none;max-width:calc(100vw - 16px);background:var(--navy);color:#fff;border-radius:10px;padding:7px 11px;font-size:12.5px;line-height:1.35;border:1px solid rgba(255,255,255,.16);box-shadow:var(--shadow-lg)}
+.rek-tip b,.rek-tip span{display:block}
+.rek-tip span{font-size:11.5px;opacity:.9}
+.rek-tip.bad{background:#C23A2B}
+@media (pointer:coarse){.rek{width:20px}.blk>.rek::after,.blk>.rek.r::after{opacity:.4}.mg-bar>.rek.r::after{opacity:.25}}
 .pv-card{border:1.5px dashed var(--orange-line,var(--border))}
 .pv-lead{font-size:13.5px;line-height:1.5;color:var(--ink2,var(--text));padding-bottom:12px}
 .pv-foot{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;border-top:1px solid var(--border2)}
