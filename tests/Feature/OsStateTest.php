@@ -7,6 +7,8 @@ use App\Mail\AccountInvitation;
 use App\Models\OsFile;
 use App\Models\OsRow;
 use App\Models\User;
+use App\Os\Layout;
+use App\Os\Portal\ClientScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
@@ -20,6 +22,13 @@ use Tests\TestCase;
 class OsStateTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** Een tabblad met de app van nu; zonder dit nummer is het een tabblad dat nog met een oude app openstaat. */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withHeader('X-Os-Indeling', (string) Layout::get()['versie']);
+    }
 
     private function admin(): User
     {
@@ -703,6 +712,92 @@ class OsStateTest extends TestCase
         $rows = collect($this->actingAs($partner)->getJson('/os/staat')->json('rows'))->mapWithKeys(fn ($r) => [$r[0] => $r[1]]);
         $this->assertTrue($rows->has('subInv/i1') && $rows->has('pdocs/d1') && $rows->has('inkoop/BON-1'));
         $this->assertFalse($rows->has('pdocs/d2') || $rows->has('subMail/m1'));
+    }
+
+    public function test_een_tabblad_met_de_oude_app_krijgt_geen_gegevens_die_het_niet_kent(): void
+    {
+        $admin = $this->admin();
+        $this->sync($admin, [['fbons/FB-1', json_encode(['nr' => 'FB-1'])], ['fbons/#order', '["FB-1"]'], ['tasks/t1', json_encode(['id' => 't1'])]]);
+        $paths = fn ($res) => collect($res->assertOk()->json('rows'))->pluck(0);
+
+        // het zou de bon anders als weggehaald zien en hem bij de volgende opslag van de server wissen
+        $this->withHeader('X-Os-Indeling', '1');
+        foreach ([$this->getJson('/os/staat'), $this->getJson('/os/wijzigingen?since=0'), $this->sync($admin, [['tasks/t2', json_encode(['id' => 't2'])]])] as $res) {
+            $this->assertTrue($paths($res)->contains('tasks/t1'));
+            $this->assertFalse($paths($res)->contains(fn ($path) => str_starts_with($path, 'fbons')));
+        }
+
+        $this->withHeader('X-Os-Indeling', '2');
+        $this->assertTrue($paths($this->getJson('/os/staat'))->contains('fbons/FB-1'));
+        $this->assertTrue($paths($this->getJson('/os/wijzigingen?since=0'))->contains('fbons/FB-1'));
+    }
+
+    public function test_twee_facturatiebonnen_krijgen_nooit_hetzelfde_nummer(): void
+    {
+        $admin = $this->admin();
+        $bon = fn (string $uid, array $more = []) => ['fbons/FB-1', json_encode(['nr' => 'FB-1', 'uid' => $uid, 'pid' => 'PD-1', 'status' => 'concept', ...$more])];
+        $this->assertSame([], $this->sync($admin, [$bon('a'), ['fbons/#order', '["FB-1"]']])->json('rejected'));
+
+        // een collega die in dezelfde tel hetzelfde nummer uitgaf: zijn bon wordt niet over de eerste heen gezet, de rest wel opgeslagen
+        $res = $this->sync($admin, [$bon('b'), ['tasks/t1', json_encode(['id' => 't1', 'titel' => 'Bellen'])]]);
+        $this->assertSame(['fbons/FB-1'], $res->json('rejected'));
+        $this->assertSame('a', json_decode($res->json('restore')[0][1], true)['uid']);
+        $this->assertNotNull(OsRow::query()->where('path', 'tasks/t1')->value('value'));
+
+        // dezelfde bon wijzigen en weghalen kan gewoon
+        $this->assertSame([], $this->sync($admin, [$bon('a', ['oms' => 'Stucwerk'])])->json('rejected'));
+        $this->assertStringContainsString('Stucwerk', OsRow::query()->where('path', 'fbons/FB-1')->value('value'));
+        $this->assertSame([], $this->sync($admin, [['fbons/FB-1', null]])->json('rejected'));
+        $this->assertSame([], $this->sync($admin, [$bon('c')])->json('rejected'));
+    }
+
+    public function test_een_partner_krijgt_zijn_facturatiebon_en_stuurt_zijn_factuur_erbij(): void
+    {
+        $admin = $this->admin();
+        $partner = $this->partner($admin);
+        $this->partner($admin, 's2', 'info@schilder.example');
+        $bon = fn (string $nr, string $sid, string $status, string $pid = 'PD-1') => ["fbons/$nr", json_encode(['nr' => $nr, 'pid' => $pid, 'sid' => $sid, 'status' => $status, 'aan' => ['sid' => $sid, 'naam' => 'Partner'], 'bedrag' => 3099.8,
+            'bronNr' => 'O26-0127', 'door' => 'raphael', 'scan' => [['naam' => 'bon.jpg', 'url' => '/os/bestanden/geheim']], 'versie' => 2, 'corr' => [['d' => '2026-12-28', 'door' => 'raphael', 'reden' => 'Te veel uren', 'was' => ['d' => '2026-12-27', 'bedrag' => 4000]]]])];
+        $this->sync($admin, [
+            ['projects/PD-1', json_encode(['id' => 'PD-1', 'naam' => 'Badkamer', 'phase' => 6, 'waarde' => 9000])],
+            ['projects/PD-2', json_encode(['id' => 'PD-2', 'naam' => 'Keuken', 'phase' => 6])],
+            ['fbons/#order', json_encode(['FB-1', 'FB-2', 'FB-3'])],
+            $bon('FB-1', 's1', 'verzonden'), $bon('FB-2', 's1', 'concept', 'PD-2'), $bon('FB-3', 's2', 'verzonden', 'PD-2'),
+        ]);
+        $rows = fn (User $u) => collect($this->actingAs($u)->getJson('/os/staat')->json('rows'))->mapWithKeys(fn ($r) => [$r[0] => is_string($r[1]) ? json_decode($r[1], true) : $r[1]]);
+
+        // hij ziet alleen zijn eigen verstuurde bon, met het project erbij, zonder wat van ons is
+        $mine = $rows($partner);
+        $this->assertSame(['FB-1'], $mine['fbons/#order']);
+        $this->assertTrue($mine->has('fbons/FB-1') && $mine->has('projects/PD-1'));
+        $this->assertFalse($mine->has('fbons/FB-2') || $mine->has('fbons/FB-3') || $mine->has('projects/PD-2'), 'een concept en de bon van een ander niet');
+        $this->assertSame(3099.8, $mine['fbons/FB-1']['bedrag']);
+        $this->assertSame([['was' => ['d' => '2026-12-27']]], $mine['fbons/FB-1']['corr']);
+        foreach (['scan', 'bronNr', 'door'] as $field) {
+            $this->assertArrayNotHasKey($field, $mine['fbons/FB-1']);
+        }
+
+        // zijn factuur hangt aan de bon en staat daarmee op het project van die bon; de bon zelf wijzigt hij niet
+        $file = ['naam' => 'factuur.pdf', 'size' => 1200, 'url' => '/os/bestanden/abc'];
+        $res = $this->sync($partner, [
+            ['subInv/i1', json_encode(['id' => 'i1', 'sid' => 's1', 'pid' => '', 'fbon' => 'FB-1', 'nr' => 'F-1', 'bedrag' => 3099.8, 'file' => $file])],
+            ['subInv/i2', json_encode(['id' => 'i2', 'sid' => 's1', 'pid' => '', 'fbon' => 'FB-3', 'nr' => 'F-2', 'bedrag' => 100, 'file' => $file])],
+            ['subInv/i3', json_encode(['id' => 'i3', 'sid' => 's1', 'pid' => '', 'fbon' => 'FB-2', 'nr' => 'F-3', 'bedrag' => 100, 'file' => $file])],
+            ['fbons/FB-1', json_encode(['nr' => 'FB-1', 'sid' => 's1', 'status' => 'verzonden', 'bedrag' => 9999])],
+        ])->json();
+        $this->assertSame(['fbons/FB-1'], $res['rejected']);
+        $this->assertSame(['PD-1', 'FB-1', 'ingediend'], [$this->row('subInv/i1')['pid'], $this->row('subInv/i1')['fbon'], $this->row('subInv/i1')['st']]);
+        $this->assertArrayNotHasKey('fbon', $this->row('subInv/i2'), 'niet de bon van een ander');
+        $this->assertArrayNotHasKey('fbon', $this->row('subInv/i3'), 'niet een bon die nog niet verstuurd is');
+        $this->assertSame(3099.8, $this->row('fbons/FB-1')['bedrag']);
+        $this->assertSame('O26-0127', $this->row('fbons/FB-1')['bronNr']);
+    }
+
+    public function test_de_klant_ziet_niets_van_een_facturatiebon(): void
+    {
+        $this->assertFalse(ClientScope::publicActivity((object) ['t' => 'Facturatiebon FB-2026-0001 staat klaar voor Stucstar']));
+        $this->assertFalse(ClientScope::publicDoc((object) ['naam' => 'bon.jpg', 'cat' => 'Ingescand']));
+        $this->assertNull((new ClientScope)->read(['pids' => ['PD-1'], 'pid' => 'PD-1', 'cid' => 'c1'], 'fbons/FB-1', 'fbons', '{"nr":"FB-1","pid":"PD-1"}'));
     }
 
     public function test_een_partnerfactuur_zonder_klus_koppelt_kantoor_aan_het_project(): void

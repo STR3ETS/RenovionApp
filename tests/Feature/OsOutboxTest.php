@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Mail\AccountInvitation;
 use App\Mail\OutboxMail;
+use App\Models\OsFile;
 use App\Models\OsRow;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -76,6 +79,19 @@ class OsOutboxTest extends TestCase
         $mail->assertSeeInText('In uw persoonlijke omgeving staat offerte REN-2026-0006');
         $this->assertSame('Renovion Groep BV', $mail->envelope()->from->name);
         $this->assertSame('info@renoviongroep.nl', $mail->envelope()->replyTo[0]->address);
+    }
+
+    public function test_de_ingescande_bon_gaat_als_bijlage_met_de_factuur_mee(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('os/bon.jpg', 'foto');
+        $file = OsFile::query()->create(['id' => (string) Str::uuid(), 'name' => 'scan.jpg', 'mime' => 'image/jpeg', 'size' => 4, 'disk_path' => 'os/bon.jpg']);
+
+        $this->sync($this->admin, [['outbox/kf', json_encode($this->offerte(['onderwerp' => 'Factuur F-2026-0001', 'soort' => 'factuur', 'ref' => 'F-2026-0001',
+            'bijlagen' => [['naam' => 'Bon O26-0127.jpg', 'url' => $file->url()], ['naam' => 'elders.jpg', 'url' => 'https://example.nl/x.jpg']]]))]])->assertOk();
+
+        $this->assertSame('verzonden', $this->row('outbox/kf')['st']);
+        Mail::assertSent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('alex@example.nl') && $m->files === [['path' => 'os/bon.jpg', 'name' => 'Bon O26-0127.jpg', 'mime' => 'image/jpeg']]);
     }
 
     public function test_een_klant_met_eigen_wachtwoord_krijgt_een_gewone_link_naar_het_portaal(): void

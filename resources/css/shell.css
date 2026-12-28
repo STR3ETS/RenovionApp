@@ -163,28 +163,16 @@ form[data-zk="0"] .zk-only{display:none}
 .bar.s-g>i{background:var(--ok)}.bar.s-o>i{background:var(--warn-c)}.bar.s-r>i{background:var(--bad)}.bar.s-n>i{background:var(--muted)}
 .mbar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--border2)}
 .mbar i{display:block;height:100%}.m-bet{background:var(--ok)}.m-open{background:var(--blue)}.m-verv{background:var(--bad)}
-/* kaart op Projectdossiers */
-.pk{padding:18px;gap:0;cursor:pointer}
-.pk-head{display:flex;gap:12px;align-items:flex-start}
-.pk-head>div{display:grid;gap:3px;min-width:0}
-.pk-head h4{font-size:17px;font-weight:600;overflow-wrap:anywhere}
-.pk-head .muted{font-size:13px;line-height:1.4}
-.pk-tags{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:5px}
-.pk-tags .id{margin-left:auto}
-.pk-stap{margin:12px 0 0;font-size:13.5px;line-height:1.45}
-.pk-stap span{color:var(--muted)}
-.pk-sec{display:grid;gap:7px;border-top:1px solid var(--border2);margin-top:13px;padding-top:13px}
-.pk-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.pk-row b{font-family:var(--f-display);font-size:16.5px;font-weight:600;white-space:nowrap}
-.pk-row small{color:var(--muted);font-size:12px;text-align:right}
-.pk-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.pk-3>div{display:grid;gap:4px;min-width:0;align-content:start}
-.pk-3 .lbl{letter-spacing:.06em}
-.pk-3 b{font-family:var(--f-display);font-size:16px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.pk-sec>small{font-size:12px}
-.pk-last{gap:2px}.pk-last .muted{font-size:12.5px}.pk-last b{font-weight:600;font-size:13.5px}
-.pk-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
-/* projectoverzicht */
+/* kaart in Projectoverzicht */
+.po-kaart{padding:20px;gap:14px;border-radius:18px}
+.po-kaart .pv-nm b{overflow-wrap:anywhere}.po-kaart .pv-nm a{color:inherit;text-decoration:none}
+.po-pil{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.pv-money.po-geld{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.po-rij{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px}.po-rij span{color:var(--muted)}.po-rij b{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}.po-rij .hls{align-self:center}
+.po-kaart .pv-acts{margin-top:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.po-kaart .pv-acts .btn{justify-content:center}.po-kaart .pv-acts .btn:only-child{grid-column:1/-1}
+.po-kaart .up,.pv-sum .up{color:var(--ok)}.po-kaart .wn,.pv-sum .wn{color:var(--warn)}.po-kaart .dn,.pv-sum .dn{color:var(--bad)}
+.pv-sum{margin-bottom:16px}
+/* tabblad Overzicht van een project */
 .ps{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start;margin-bottom:18px}
 .ps-main,.ps-side{display:grid;gap:16px;min-width:0}
 .ps-nu{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:18px 20px}
@@ -260,7 +248,7 @@ form[data-zk="0"] .zk-only{display:none}
   .ps-br{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.ps-br .ps-seg{grid-column:1/-1;grid-row:2}
   .ps-leg{padding-left:0}
   .ps-wk{flex-wrap:wrap}.ps-wk span:last-child{margin-left:34px;text-align:left;flex-basis:100%}
-  .pk{padding:16px}.pk-3 b{font-size:15px}
+  .po-kaart{padding:16px}
 }
 /* projectresultaat: aanvullingen op het rapportdocument (.rpd) */
 .rpd-t th{font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#7A869B;text-align:left;padding:0 0 6px;border-bottom:1px solid #E3E8EF}
@@ -477,7 +465,7 @@ form[data-zk="1"] .pt-only{display:none}
   html.of-printing #of-print-box, html.of-printing #of-print-box * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
-/* Projecten: lopend en klaar in twee lijsten onder elkaar (klaarLijsten in app.js) */
+/* Projecten: lopend en klaar in twee lijsten onder elkaar (povLijsten in app.js) */
 .lijst-h{justify-content:flex-start;margin-bottom:-6px}
 .lijst-h h2{display:flex;align-items:center;gap:8px}
 .lijst-h.sec{margin-top:14px;padding-top:22px;border-top:1px solid var(--border)}
@@ -537,3 +525,79 @@ form[data-zk="1"] .pt-only{display:none}
 .klp-g+.tw~.klp-g+.tw thead{display:none}
 .klp-g+.tw~.klp-g{border-top:1px solid var(--border2)}
 @media (min-width:901px){.klp-g+.tw td:nth-child(2){width:165px}.klp-g+.tw td:nth-child(3){width:200px}}
+
+/* Facturatiebon maken: links het formulier, rechts het briefpapier; op een smal scherm om en om */
+.modal.fb-modal{width:min(1240px,100%);height:calc(100vh - 32px)}
+.modal.fb-modal .mb{padding:0;overflow:hidden;flex:1;min-height:0;display:flex;flex-direction:row}
+.fb{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-rows:auto minmax(0,1fr)}
+.fb-links{grid-column:1;grid-row:1/-1;overflow-y:auto;overscroll-behavior:contain;padding:18px 20px 28px}
+.fb-seg{grid-column:2;grid-row:1;justify-self:center;margin:12px 0}
+.fb-rechts{grid-column:2;grid-row:2;overflow-y:auto;overscroll-behavior:contain}
+.fb::before{content:"";grid-column:2;grid-row:1/-1;background:var(--card2);border-left:1px solid var(--border2)}
+.fb-seg,.fb-rechts{position:relative}
+.fb-rechts .hs-wrap{background:none;border-radius:0;padding:6px 20px 22px}
+.fb-seg.fb-smal+.fb-links+.fb-rechts .hs-wrap{padding-top:20px}
+.fb-scanb{padding:6px 20px 22px;display:grid;gap:14px}
+.fb-scanb img{width:100%;height:auto;border-radius:8px;border:1px solid var(--border);display:block;background:#fff}
+.fb:not([data-tab="scan"]) .fb-scanb,.fb[data-tab="scan"] .hs-wrap{display:none}
+.fb-form{display:grid;gap:20px}
+.fb-form fieldset{border:0;margin:0;padding:0;min-width:0;display:grid;gap:12px}
+.fb-form legend{padding:0;margin-bottom:10px;font-weight:700;font-size:15px;color:var(--text)}
+.fb-let{display:grid;gap:8px}
+.fb-let:empty{display:none}
+.fb-h{margin-top:-4px;line-height:1.45}
+.fb-rs{display:grid;gap:12px}
+.fb-r{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1.1fr) auto;gap:8px;align-items:end;padding-bottom:12px;border-bottom:1px solid var(--border2)}
+.fb-r textarea{grid-column:1/-1;resize:vertical;min-height:0;line-height:1.45}
+.fb-r label{display:grid;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+.fb-r .in{min-width:0;width:100%}
+.fb-r .num{text-align:right}
+.fb-rk{gap:8px 14px;flex-wrap:wrap;align-items:flex-start}
+.fb-rk small{flex:1 1 220px}
+.fb-form .calcbox .fb-t{font-size:15px}
+.fb-ks{display:grid;gap:8px}
+.fb-k{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr) auto;gap:8px;align-items:center}
+.fb-kb{justify-self:start}
+.fb-modal .fb-op{margin-right:auto}
+.fb-stuur{font-size:14px;line-height:1.5}
+.fb-stuur p{margin:0 0 6px}
+.fb-stuur ol{margin:0;padding:0;list-style:none;counter-reset:st}
+.fb-stuur li{counter-increment:st;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border2)}
+.fb-stuur li:last-child{border-bottom:0}
+.fb-stuur li::before{content:counter(st);font-weight:700;color:var(--orange-h);min-width:14px}
+.fb-stuur li small{display:block;color:var(--muted);overflow-wrap:anywhere}
+.fb-kop{gap:8px;margin-left:auto;flex-wrap:wrap}
+@media (min-width:901px){
+  .fb-seg .fb-smal,.fb-seg.fb-smal{display:none}
+  .fb[data-tab="gegevens"] .fb-seg [data-t="voorbeeld"]{background:var(--navy);color:#fff}
+}
+@media (max-width:900px){
+  .modal.fb-modal{height:min(92vh,calc(var(--vvh,100vh) - 12px))}
+  .fb{grid-template-columns:minmax(0,1fr)}
+  .fb::before{display:none}
+  .fb-seg{grid-column:1;margin:10px 0}
+  .fb-links,.fb-rechts{grid-column:1;grid-row:2}
+  .fb-links{padding:6px 16px 24px}
+  .fb-rechts .hs-wrap,.fb-seg.fb-smal+.fb-links+.fb-rechts .hs-wrap{padding:6px 12px 20px}
+  .fb:not([data-tab="gegevens"]) .fb-links,.fb[data-tab="gegevens"] .fb-rechts{display:none}
+}
+@media (max-width:560px){
+  .fb-r{grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+  .fb-r label:nth-of-type(3){grid-column:1}
+  .fb-k{grid-template-columns:minmax(0,1fr) auto}
+  .fb-k input[name="kl"]{grid-column:1}
+  .fb-k input[name="kw"]{grid-column:1}
+  .fb-k .iconbtn{grid-column:2;grid-row:1/3}
+  .fb-modal .fb-op{margin-right:0}
+  .fb-kop [data-act="fb-open"]{display:none} /* de knop staat ook bovenaan het dossier */
+  .fb-stuur li{grid-template-columns:auto minmax(0,1fr)}
+  .fb-stuur li>.btn{grid-column:2;justify-self:start}
+}
+/* onze bon naast de factuur die binnenkwam */
+.fb-naast{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.fb-naast h4{margin:0 0 8px;font-size:14px}
+.fb-naast section{display:grid;gap:8px;min-width:0;justify-items:start}
+.fb-naast .hs-wrap,.fb-naast iframe{width:100%}
+.fb-naast img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--border)}
+.fb-naast iframe{height:72vh;border:1px solid var(--border);border-radius:8px;background:#fff}
+@media (max-width:900px){.fb-naast{grid-template-columns:minmax(0,1fr)}.fb-naast iframe{height:60vh}}

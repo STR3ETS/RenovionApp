@@ -72,6 +72,7 @@ Route::middleware(['auth', 'password.chosen', 'demo.space'])->group(function () 
             Route::post('/nova/blok', [AiController::class, 'block'])->middleware('throttle:os-ai')->name('ai.block');
             Route::post('/nova/offerte', [AiController::class, 'offer'])->middleware('throttle:os-ai')->name('ai.offer');
             Route::post('/nova/bon', [AiController::class, 'receipt'])->middleware('throttle:os-ai')->name('ai.receipt');
+            Route::post('/nova/facturatiebon', [AiController::class, 'slip'])->middleware('throttle:os-ai')->name('ai.slip');
             Route::post('/nova/begroting', [AiController::class, 'budget'])->middleware('throttle:os-ai')->name('ai.budget');
         });
 

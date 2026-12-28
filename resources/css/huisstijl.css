@@ -36,6 +36,18 @@ img.hs-logo{max-height:110px;width:auto;max-width:min(310px,60%);object-fit:cont
 .hs-t td{padding:14px 14px;border-bottom:1px solid #D9DEE6;vertical-align:top}
 .hs-t td small{display:block;font-size:11px;color:#6B7586;margin-top:4px}
 .hs-t .r{text-align:right;white-space:nowrap}
+.hs-t td small{white-space:pre-line}
+.hs-t td.hs-n{color:#2A3447}
+.hs-t .hs-ns{display:none}
+/* facturatiebon: tekst boven de regels en de stand van de opdracht eronder */
+.hs-tx.hs-fbt{gap:6px;margin-bottom:16px}
+.hs-fbt p{margin:0}
+.hs-fbt h3{margin:16px 0 0}
+.hs-fbs{display:grid;gap:4px;margin:18px 0 0;max-width:300px;font-size:12px;break-inside:avoid}
+.hs-fbs>div{display:flex;justify-content:space-between;gap:16px}
+.hs-fbs dt{color:#6B7586}
+.hs-fbs dd{margin:0;font-variant-numeric:tabular-nums}
+.hs-fbs .nu dt,.hs-fbs .nu dd{font-weight:700;color:#111A2B}
 .hs-tot{display:grid;justify-content:end;margin-top:14px}
 .hs-tot>div{display:grid;grid-template-columns:minmax(120px,auto) 110px;gap:16px;padding:5px 14px;text-align:right}
 .hs-tot>div.tot{background:#EEF0F3;font-weight:800;color:#111A2B;padding:9px 14px;margin-top:6px;font-size:12.5px}
@@ -66,14 +78,26 @@ img.hs-logo{max-height:110px;width:auto;max-width:min(310px,60%);object-fit:cont
 .hs-sig-hand{font-family:Caveat,"Segoe Script",cursive;font-size:30px;line-height:46px;height:46px;color:#16233B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hs-sig i{display:block;border-top:1px solid #111A2B}
 .hs-sig small{font-size:10px;color:#6B7586}
+.hs-noot,.hs-tot{break-inside:avoid}
+/* veel kenmerken of regels: krapper, zodat een factuur op één pagina blijft */
+.hs-dicht .hs-kop{padding-top:calc(6*var(--u))}
+.hs-dicht .hs-titel{margin-top:max(18px,calc(3.4*var(--u)))}
+.hs-dicht .hs-kv-top{gap:3px;margin-top:14px;padding-top:11px}
+.hs-dicht .hs-body{margin-top:16px}
+.hs-dicht .hs-t th{padding-top:8px;padding-bottom:8px}
+.hs-dicht .hs-t td{padding-top:9px;padding-bottom:9px}
+.hs-dicht .hs-noot{margin-top:14px}
 .hs-tip{margin:10px 0 0;font-size:12px;color:var(--muted)}
 /* smal vel (telefoon): alles onder elkaar */
 @container (max-width:520px){
   .hs-meta{grid-template-columns:minmax(0,1fr)}
   .hs-van{text-align:left;white-space:normal;order:-1}
   .hs-titel>b{flex-basis:100%}
-  .hs-meta dl>div,.hs-kv>div{grid-template-columns:104px minmax(0,1fr)}
+  .hs-meta dl>div,.hs-kv>div{grid-template-columns:140px minmax(0,1fr)}
+  .hs-kv dt{overflow-wrap:anywhere}
   .hs-t th,.hs-t td{padding-left:8px;padding-right:8px}
+  .hs-t .hs-n{display:none}
+  .hs-t .hs-ns{display:block}
   .hs-tot{justify-content:stretch}
   .hs-tot>div{grid-template-columns:minmax(0,1fr) auto;padding-left:8px;padding-right:8px}
   .hs-sig{grid-template-columns:minmax(0,1fr)}
@@ -104,11 +128,12 @@ textarea.hs-ta{min-height:340px;font-family:ui-monospace,SFMono-Regular,Menlo,Co
   /* het venster zelf telt bij het afdrukken niet mee (display:contents): anders houdt het de vaste voet vast
      en staat die niet onderaan elke pagina */
   html.printing-hs #layer,html.printing-hs #layer .modal-bg,html.printing-hs #layer .modal,html.printing-hs #layer .mb{display:contents!important}
-  html.printing-hs #layer .mh,html.printing-hs #layer .mf,html.printing-hs #layer .hs-tip{display:none!important}
+  html.printing-hs #layer .mh,html.printing-hs #layer .mf,html.printing-hs #layer .hs-tip,html.printing-hs #layer .hs-noprint{display:none!important}
   html.printing-hs .hs-wrap{background:none;padding:0;margin:0;border-radius:0}
   /* op papier staat de voet onderaan elke pagina (position:fixed herhaalt zich per pagina); de tabelvoet houdt er ruimte voor vrij */
   html.printing-hs .hs{--u:2.1mm;container-type:normal;width:210mm;max-width:none;margin:0;border:0;border-radius:0;box-shadow:none;display:block;aspect-ratio:auto}
   html.printing-hs .hs-pg>tfoot .hs-sp{height:34mm}
+  html.printing-hs .hs-t tr{break-inside:avoid}
   html.printing-hs .hs-voet{position:fixed;left:0;right:0;bottom:0;margin:0;padding:0 var(--hs-rand) 11mm}
   html.printing-hs .hs,html.printing-hs .hs *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }

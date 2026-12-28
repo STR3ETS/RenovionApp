@@ -154,7 +154,7 @@ final class ClientScope
         $text = is_object($entry) ? (string) ($entry->t ?? '') : '';
 
         return preg_match('/gestart|opgeleverd|klaar|gereed|ingepland|ondertekend|goedgekeurd|akkoord/iu', $text) === 1
-            && preg_match('/€|marge|kosten|factuur|gegund|budget|begroting|calculatie|sjabloon|prijsaanvraag|planningsvoorstel|inkoop|intern|verslag|declaratie|herinnering|mailpakket|outbox|concept|nova|portaal|service hub/iu', $text) !== 1;
+            && preg_match('/€|marge|kosten|factuur|gegund|budget|begroting|calculatie|sjabloon|prijsaanvraag|planningsvoorstel|inkoop|facturatiebon|onderaannemer|intern|verslag|declaratie|herinnering|mailpakket|outbox|concept|nova|portaal|service hub/iu', $text) !== 1;
     }
 
     /** Een document dat voor de klant bedoeld is (offerte, overeenkomst, tekening …) of dat hij zelf aanleverde. */

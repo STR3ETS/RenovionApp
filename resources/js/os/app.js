@@ -47,7 +47,6 @@ const HERO = '/os/img/hero.jpg';
 const HENDRIKS_SEED = () => ({}); // demodata van het prototype, niet meer in gebruik
 const STORE_KEY = 'renovion-os-demo-v2';
 const PHASES = ['Aanvraag','Intake','Begroting','Offerte','Akkoord','Voorbereiding','Uitvoering','Oplevering','Nazorg'];
-const PD_EIGEN_KAARTEN=false; /* eigen projectkaarten (26 nov) in Projectdossiers; sinds ronde 35/39l: Projectoverzicht van het prototype */
 const TASK_ST = {open:'Open',todo:'Te doen',bezig:'Bezig',wacht:'Wacht op',afgerond:'Afgerond'};
 
 /* ---------- Icons ---------- */
@@ -401,7 +400,7 @@ const NAV = [
 ];
 /* ---------- Navigatie met echte adressen: /projecten, /project-pd-2026-0001 (het prototype gebruikte #projecten) ---------- */
 const OS_NOT_APP=/^\/(os|inloggen|uitloggen|build|manifest\.webmanifest|storage|up)(\/|$)/;
-function route(){ let p=location.pathname.replace(/^\/+|\/+$/g,''); try{ p=decodeURIComponent(p); }catch(e){} return p||'vandaag'; }
+function route(){ let p=location.pathname.replace(/^\/+|\/+$/g,''); try{ p=decodeURIComponent(p); }catch(e){} if(p==='projectoverzicht'){ p='projecten'; history.replaceState(null,'','/projecten'+MK_Q); } /* was tot 28 december 2026 een eigen scherm */ return p||'vandaag'; }
 function osRouted(){ dispatchEvent(new HashChangeEvent('hashchange')); }
 function go(r){ r=String(r||'').replace(/^[#/]+/,''); if(route()===(r||'vandaag')){ $('#side')?.classList.remove('open'); document.querySelector('.scrim')?.remove(); render(); return; } history.pushState(null,'','/'+r+MK_Q); osRouted(); }
 window.addEventListener('popstate',()=>osRouted());
@@ -517,33 +516,16 @@ function vAandacht(){
 
 /* ---------- Projects ---------- */
 function phasePill(p){ const i=p.phase; const cls=i<=3?'vio':i<=5?'blue':i===6?'or':i===7?'warn':'ok'; return `<span class="pill ${cls}"><span class="d"></span>${PHASES[i]}</span>`; }
-/* Projecten die klaar zijn (100%) staan in een eigen lijst onder het lopende werk: Projectdossiers en Projectoverzicht (28 dec 2026).
-   Afgesloten en verloren dossiers horen in het archief en tellen hier niet mee. */
+/* Klaar (100%) staat in het Projectoverzicht in een eigen lijst onder het lopende werk (28 dec 2026).
+   Afgesloten en verloren dossiers horen in het archief en tellen hier niet mee. vProjecten staat bij Projectoverzicht. */
 const pKlaar=p=>!p.lost&&!p.closed&&((p.progress||0)>=100||p.phase>=8);
-function klaarLijsten(items,van,kaart,cls){ const G=L=>`<div class="${cls}">${L.map(kaart).join('')}</div>`;
-  const klaar=items.filter(x=>pKlaar(van(x))), nu=items.filter(x=>!pKlaar(van(x))); if(!klaar.length) return G(nu);
-  const kop=(t,n,s)=>`<div class="sec-h lijst-h${s&&nu.length?' sec':''}"><h2>${t} <span class="pill mut">${n}</span></h2>${s?`<p>${s}</p>`:''}</div>`;
-  return `${nu.length?kop('Lopend',nu.length,'')+G(nu):''}${kop('Klaar',klaar.length,'Voor 100% uitgevoerd. Na afsluiten staat het dossier in het archief.')}${G(klaar)}`; }
-function vProjecten(){
-  const f=UI.projFilter||'alle';
-  const list=S.projects.filter(p=>f==='alle'||(f==='sales'&&p.phase<=3)||(f==='voorb'&&(p.phase===4||p.phase===5))||(f==='uitv'&&p.phase===6)||(f==='afgerond'&&p.phase>=7));
-  const tabs=[['alle','Alle'],['sales','Commercieel'],['voorb','Voorbereiding'],['uitv','Uitvoering'],['afgerond','Oplevering en nazorg']];
-  return `<div class="page"><div class="ph"><div><h1>Project<em>dossiers</em></h1><p>Elk project is één dossier, van aanvraag tot nazorg. Is iemand al klant, dan start je met Nieuw project zonder aanvraag; staat de opdracht al vast, dan met Klus aanmelden.</p></div><div class="acts"><button class="btn" data-act="newlead">${ic('plus')}Nieuwe aanvraag</button><button class="btn" data-act="ka-new">${ic('wrench')}Klus aanmelden</button><button class="btn pri" data-act="pn-new">${ic('plus')}Nieuw project</button></div></div>
-  <div class="tabs">${tabs.map(([k,l])=>`<button class="tab ${f===k?'on':''}" data-act="projf" data-f="${k}">${l}</button>`).join('')}</div>
-  ${klaarLijsten(list,p=>p,p=>{ if(PD_EIGEN_KAARTEN&&!p.lost&&!p.closed) return projKaart(p); /* eigen kaart van 26 november; sinds ronde 35/39l staan die cijfers op Projectoverzicht */ const fin=projectFin(p); return `<div class="card pcard" data-go="project-${p.id.toLowerCase()}">
-    <div class="row between"><span class="id">${p.id}</span>${phasePill(p)}</div>
-    <div><h4>${esc(p.naam)}</h4><span class="muted">${esc(client(p.clientId).naam)} · ${esc(p.plaats)}</span></div>
-    <div class="row between"><span class="muted">${esc(p.type)}</span><b class="num">${eur0(fin.val)}</b></div>
-    ${p.phase>=5?`<div><div class="row between" style="font-size:12px"><span class="muted">Voortgang</span><span class="num">${p.progress}%</span></div><div class="bar" style="margin-top:4px"><i style="width:${p.progress}%"></i></div></div>`:`<div class="row" style="font-size:12px">${avatar(empName(p.leider),'sm')}<span class="muted">${esc(empName(p.leider))}</span></div>`}
-  </div>`;},'grid g3')}</div>`;
-}
 const PD_TABS=[['overzicht','Overzicht'],['intake','Aanvraag & intake'],['begroting','Begroting'],['offerte','Offerte'],['planning','Planning'],['taken','Taken'],['werkbonnen','Werkbonnen'],['inkoop','Inkoop & partners'],['financien','Financiën'],['documenten','Documenten'],['activiteiten','Activiteiten']];
 function vProject(id){
   const p=proj(id); if(!p) return `<div class="page"><div class="empty">Projectdossier ${esc(id)} niet gevonden. <a class="btn" href="/projecten">Naar projecten</a></div></div>`;
   const c=client(p.clientId); const tab=UI.pdTab[id]||'overzicht';
   return `<div class="page">
   <div class="band"><img class="bimg" src="${HERO}" alt="" aria-hidden="true">
-    <div class="btop"><div class="crumb"><a href="/projecten">Projectdossiers</a>${ic('chev')}<span>${p.id}</span></div>
+    <div class="btop"><div class="crumb"><a href="/projecten">Projectoverzicht</a>${ic('chev')}<span>${p.id}</span></div>
     <div class="acts"><button class="btn onnavy" data-act="nova">${ic('spark')}Vraag Nova</button><button class="btn onnavy" data-act="newtask" data-pid="${p.id}">${ic('plus')}Taak</button><button class="btn pri" data-act="pdtab" data-t="${p.phase<=3?(p.begroting?'offerte':'begroting'):p.phase<=5?'planning':'financien'}" data-pid="${p.id}">${p.phase<=2?'Naar begroting':p.phase===3?'Naar offerte':p.phase<=5?'Naar planning':'Naar financiën'} ${ic('chev')}</button></div></div>
     <div style="display:grid;gap:6px"><span class="eyebrow">Projectdossier · ${esc(p.type)}</span><div class="pd-h1"><h1>${esc(p.naam)}</h1>${pdNaamMag()?`<button class="iconbtn" data-act="pd-naam" data-pid="${p.id}" title="Naam en adres aanpassen" aria-label="Naam en adres van dit dossier aanpassen">${ic('pen')}</button>`:''}</div><span class="sub">${esc([p.adres,p.plaats].filter(Boolean).join(', ')||'Adres nog onbekend')}</span><div class="rule"></div></div>
     <div class="bmeta"><div><span>Projectnummer</span><b>${p.id}</b></div><div><span>Opdrachtgever</span><b>${c.id&&klMag()?`<a href="/${klUrl(c)}" title="Naar de klantpagina">${esc(c.naam)}</a>`:esc(c.naam)}</b></div><div><span>Fase</span><b>${PHASES[p.phase]}</b></div><div><span>Projectleider</span><b>${esc(empName(p.leider))}</b></div><div><span>Projectwaarde</span><b class="num">${eur(projectValue(p))}</b></div><div><span>${p.offerte&&p.offerte.zonder?'Opdracht':'Offerte'} ${p.offerte?esc(p.offerte.nr):''}</span><b>${p.offerte?(p.offerte.direct?'Direct gefactureerd':p.offerte.klus?'Opdracht gegeven':({concept:'Concept',verzonden:'Verzonden',geaccepteerd:'Ondertekend'})[p.offerte.status]):'Nog niet'}</b></div></div></div>
@@ -1105,7 +1087,7 @@ function doSearch(q){
   const kl=S.clients.filter(c=>klZoek(c,q)).map(c=>{ const ps=klProjecten(c); return {go:klMag()?klUrl(c):ps[0]&&'project-'+ps[0].id.toLowerCase(),t:c.naam,s:[c.contact&&c.contact!==c.naam?c.contact:'',c.plaats,clIsOpen(c)?'Lead':ps.length?ps.length+(ps.length===1?' project':' projecten'):'nog geen project'].filter(Boolean).join(' · '),i:'users'}; }).filter(x=>x.go).slice(0,5);
   const groups=[
     ['Klanten',kl],
-    ['Projectdossiers',S.projects.filter(p=>m(p.naam)||m(p.id)||m(p.plaats)||m(client(p.clientId).naam)).slice(0,5).map(p=>({go:'project-'+p.id.toLowerCase(),t:p.naam,s:`${p.id} · ${client(p.clientId).naam} · ${PHASES[p.phase]}`,i:'folder'}))],
+    ['Projecten',S.projects.filter(p=>m(p.naam)||m(p.id)||m(p.plaats)||m(client(p.clientId).naam)).slice(0,5).map(p=>({go:'project-'+p.id.toLowerCase(),t:p.naam,s:`${p.id} · ${client(p.clientId).naam} · ${PHASES[p.phase]}`,i:'folder'}))],
     ['Offertes',S.projects.filter(p=>p.offerte&&(m(p.offerte.nr))).map(p=>({go:'project-'+p.id.toLowerCase(),tab:'offerte',pid:p.id,t:p.offerte.nr,s:p.naam,i:'file'}))],
     ['Taken',S.tasks.filter(t=>m(t.titel)).slice(0,5).map(t=>({task:t.id,t:t.titel,s:(proj(t.pid)||{naam:'Intern'}).naam,i:'checksq'}))],
     ['Medewerkers',S.emps.filter(e=>m(e.naam)||m(e.rol)).slice(0,4).map(e=>({go:'workforce',t:e.naam,s:e.rol,i:'team'}))],
@@ -1134,7 +1116,7 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('.search')) $('#sres').hidden=true;
   if(!el) return;
   const a=el.dataset.act, d=el.dataset;
-  if(!a&&d.go){ e.preventDefault(); go(d.go); return; }
+  if(!a&&d.go){ const lk=e.target.closest('a[href]'); if(lk&&lk!==el&&el.contains(lk)) return; /* een link in een aanklikbare kaart gaat naar zijn eigen adres */ e.preventDefault(); go(d.go); return; }
   switch(a){
     case 'burger': { const s=$('#side'); s.classList.toggle('open'); if(s.classList.contains('open')){ const sc=document.createElement('div'); sc.className='scrim'; sc.dataset.act='scrim'; document.body.appendChild(sc);} else document.querySelector('.scrim')?.remove(); break; }
     case 'scrim': $('#side').classList.remove('open'); el.remove(); break;
@@ -1166,7 +1148,7 @@ document.addEventListener('click',e=>{
     case 'editblock': mBlock(S.blocks.find(b=>b.id===d.id)); break;
     case 'delblock': S.blocks=S.blocks.filter(b=>b.id!==d.id); closeModal(); commit('Planning verwijderd'); break;
     case 'att': { const it=attention()[+d.i]; if(!it) break; if(it.tab) UI.pdTab[it.go.slice(8).toUpperCase()]=it.tab; if(it.week){ UI.planWeek=it.week; UI.planView='week'; } if(it.wbTab) UI.wbTab=it.wbTab; if(it.wfTab) UI.wfTab=it.wfTab; go(it.go); break; }
-    case 'projf': UI.projFilter=d.f; render(); break;
+    case 'projf': UI.projFilter=d.f; if(route()==='projecten') render(); else { e.preventDefault(); go('projecten'); } break;
     case 'pdtab': UI.pdTab[d.pid]=d.t; if(route()!=='project-'+d.pid.toLowerCase()) go('project-'+d.pid.toLowerCase()); else render(); break;
     case 'phaseclick': { const map=['intake','intake','begroting','offerte','offerte','planning','planning','overzicht','activiteiten']; UI.pdTab[d.pid]=map[+d.i]; render(); break; }
     case 'progress': { const p=proj(d.pid); p.progress=Math.max(0,Math.min(100,p.progress+(+d.d))); if(p.progress===100&&p.phase===6){ p.phase=7; addActivity(p,'Uitvoering gereed, fase Oplevering','ok'); } commit(`Voortgang ${p.progress}%`); break; }
@@ -2123,7 +2105,7 @@ function vServiceHub(){
   const docs=(p.docs||[]).filter(d=>KLANT_DOC.includes(d.cat));
   const berichten=S.klantBerichten.filter(m=>m.pid===p.id); const notes=S.klantNotities.filter(n=>n.pid===p.id);
   const fotos=S.werkbonnen.filter(w=>w.pid===p.id).flatMap(w=>w.fotos.map(f=>({...f,d:w.datum,t:w.titel})));
-  const updates=p.activity.filter(a=>/gestart|opgeleverd|klaar|gereed|ingepland|ondertekend|goedgekeurd|akkoord/i.test(a.t)&&!/€|marge|kosten|factuur|gegund|budget|begroting|calculatie|sjabloon|prijsaanvraag|planningsvoorstel|inkoop|intern|verslag|declaratie|herinnering|mailpakket|outbox|concept|nova|portaal|service hub/i.test(a.t)).slice(0,6); /* zelfde regel als ClientScope::publicActivity op de server */
+  const updates=p.activity.filter(a=>/gestart|opgeleverd|klaar|gereed|ingepland|ondertekend|goedgekeurd|akkoord/i.test(a.t)&&!/€|marge|kosten|factuur|gegund|budget|begroting|calculatie|sjabloon|prijsaanvraag|planningsvoorstel|inkoop|facturatiebon|onderaannemer|intern|verslag|declaratie|herinnering|mailpakket|outbox|concept|nova|portaal|service hub/i.test(a.t)).slice(0,6); /* zelfde regel als ClientScope::publicActivity op de server */
   const circ=2*Math.PI*36;
   const mode=UI.hubMode||'deel';
   return `<div class="page"><div class="hub">
@@ -2712,7 +2694,7 @@ function mTplTekst(tk){ const T=TPLS[tk]; if(!T) return;
     `${tplEigen(tk)?`<button class="btn" data-act="hs-tpl-std" data-k="${tk}">Standaardtekst terugzetten</button>`:''}<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="hs-tpl-save" data-k="${tk}">${ic('check')}Opslaan</button>`,true); }
 document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act^="hs-"],[data-act="inv-doc"]'); if(!el) return; const a=el.dataset.act, k=el.dataset.k; e.preventDefault(); e.stopPropagation();
   if(a==='inv-doc'){ const i=S.invoices.find(x=>x.nr===el.dataset.nr); if(i&&(!IS_EXTERNAL||i.status!=='concept')) mFactuurDoc(i); return; }
-  if(a==='hs-print'){ if(!HS.print()) toast('Afdrukken is geblokkeerd in deze weergave','warn'); return; }
+  if(a==='hs-print'){ if(!HS.print(el.dataset.titel)) toast('Afdrukken is geblokkeerd in deze weergave','warn'); return; }
   if(a==='hs-gen-pdf'){ const tk=UI.genTpl||'aanneming', T=TPLS[tk]; const p=proj(UI.genPid)||S.projects[0]; if(!p) return; const s=T.sub?(sub(UI.genSub)||S.subs[0]):null; mHsDoc(`${T.naam} ${s?s.naam:p.naam}`,docTpl(tk,p,s,{})); return; }
   if(!hsMag()) return;
   if(a==='hs-tpl') return mTplTekst(k);
@@ -3460,7 +3442,7 @@ const SECTIONS=[
   {g:'Werkdag',id:'teamchat',l:'Teamchat',i:'chat',r:[['teamchat','Teamchat']]},
   {g:'Werk',id:'verkoop',l:'Verkoop',i:'funnel',r:[['sales','Aanvragen'],['klanten','Klanten'],['intake','Intakes & opnames']]},
   {g:'Werk',id:'offertes',l:'Calculatie & offertes',i:'file',r:[['offertes','Offertes'],['calculaties','Calculaties'],['prijslijst','Prijslijst']]},
-  {g:'Werk',id:'projecten',l:'Projecten',i:'folder',r:[['projecten','Dossiers'],['kwaliteit','Kwaliteit & oplevering'],['nazorg','Nazorg & service'],['servicehub','Klantportaal']]},
+  {g:'Werk',id:'projecten',l:'Projecten',i:'folder',r:[['projecten','Projectoverzicht'],['kwaliteit','Kwaliteit & oplevering'],['nazorg','Nazorg & service'],['servicehub','Klantportaal']]},
   {g:'Werk',id:'uitvoering',l:'Planning & uitvoering',i:'cal',r:[['planning','Planning'],['taken','Taken'],['werkbonnen','Werkbonnen']]},
   {g:'Bedrijf',id:'mensen',l:'Mensen & partners',i:'hard',r:[['workforce','Eigen mensen'],['onderaannemers','Onderaannemers'],['werkhub','Prijsaanvragen'],['partner','Partnerweergave']]},
   {g:'Bedrijf',id:'geld',l:'Geld',i:'euro',r:[['financieel','Financieel'],['facturatie','Facturatie'],['inkoop','Inkoop'],['nacalculatie','Nacalculatie']]},
@@ -3682,12 +3664,6 @@ function withLive(fn,filter){ const all=S.projects; S.projects=all.filter(filter
 const _vSalesR10=vSales; vSales=function(){ let h=withLive(_vSalesR10,p=>!p.lost&&!p.closed); const ls=lostSummary();
   if(ls.n) h=h.replace(/<\/div>\s*$/,`<div class="card" style="margin-top:16px"><div class="card-h"><h3>Verloren <em>redenen</em></h3><span class="pill mut">${ls.n} leads · ${eur0(ls.waarde)}</span></div><div class="card-b stack">${ls.by.map(([r,n])=>`<div><div class="row between"><span>${esc(r)}</span><b class="num">${n}</b></div><div class="bar" style="margin-top:4px"><i style="width:${n/ls.n*100}%;background:var(--muted)"></i></div></div>`).join('')}<a class="btn sm ghost" href="/projecten" data-act="projf" data-f="archief" style="justify-self:start">Bekijk in archief</a></div></div></div>`);
   return h; };
-const _vProjectenR10=vProjecten; vProjecten=function(){
-  const f=UI.projFilter||'alle';
-  if(f==='archief'){ UI.projFilter='alle'; let h; try{ h=withLive(_vProjectenR10,p=>p.lost||p.closed); } finally{ UI.projFilter='archief'; }
-    h=h.replace(/class="tab on"/,'class="tab"'); return h.replace(/(<div class="tabs">[\s\S]*?)<\/div>/,`$1<button class="tab on" data-act="projf" data-f="archief">Archief</button></div>`).replace(/<div class="grid g3">/,`<div class="alert info" style="margin-bottom:12px">${ic('folder')}<div class="grow">Verloren en afgesloten dossiers. Een verloren lead kun je heropenen vanuit het dossier.</div></div><div class="grid g3">`); }
-  const h=withLive(_vProjectenR10,p=>!p.lost&&!p.closed); const na=S.projects.filter(p=>p.lost||p.closed).length;
-  return h.replace(/(<div class="tabs">[\s\S]*?)<\/div>/,`$1<button class="tab" data-act="projf" data-f="archief">Archief <span class="pill mut">${na}</span></button></div>`); };
 /* andere overzichten tonen geen verloren/gesloten dossiers */
 const _vOffertesR10=vOffertes; vOffertes=function(){ return withLive(_vOffertesR10,p=>!p.lost); };
 
@@ -5023,11 +4999,6 @@ Object.assign(R2_ROUTES,{portfolio:()=>vPortfolio()});
 for(const rol in PERM){ const a=PERM[rol]; if(Array.isArray(a)&&a.includes('projecten')&&!a.includes('portfolio')) a.push('portfolio'); }
 NAV.find(g=>(g.items||[]).some(i=>i[0]==='projecten'))?.items.push(['portfolio','Portfolio','chart']);
 document.addEventListener('click',e=>{ const tr=e.target.closest&&e.target.closest('tr.pf-row[data-go]'); if(tr&&!e.target.closest('a,button')){ go(tr.dataset.go); } });
-
-/* stoplichten op projectkaarten */
-const _renderR16=render; render=function(...a){ const r=_renderR16.apply(this,a); if(route()==='projecten') document.querySelectorAll('#view .pcard[data-go^="project-"]').forEach(cd=>{ if(cd.querySelector('.hls')) return; const p=proj(cd.dataset.go.slice(8).toUpperCase()); if(!p||p.phase<4||p.lost||p.closed) return; const row=cd.querySelector('.row.between'); row&&row.insertAdjacentHTML('afterend',`<div class="row between pc-h"><span class="muted" style="font-size:12px">Planning · budget · kwaliteit · klant</span>${lightsMini(p)}</div>`); });
-  if(route()==='projecten'&&!$('#pfbtn')){ const ph=document.querySelector('#view .page > .ph'); ph&&ph.lastElementChild&&ph.lastElementChild.insertAdjacentHTML('beforebegin',`<a class="btn" id="pfbtn" href="/portfolio">${ic('chart')}Portfolio met stoplichten</a>`); }
-  return r; };
 
 /* Nova */
 const _novaR2R16=novaR2; novaR2=function(t){ if(/(portfolio|stoplicht|welke projecten.*(rood|achter|aandacht)|projecten.*rood)/.test(t)){ const rs=S.projects.filter(p=>!p.lost&&!p.closed&&p.phase>=4).map(p=>({p,H:health(p)})).filter(x=>x.H.all==='r');
@@ -7215,27 +7186,6 @@ function pContacten(p){ const L=[];
 function geleden(d){ const n=dagen(d,TODAY); return n<=0?'vandaag':n===1?'gisteren':`${n} dagen geleden`; }
 const PS_KS={Arbeid:'var(--blue)',Materiaal:'var(--ok)',Materieel:'var(--warn-c)',Onderaanneming:'var(--violet)',Overig:'var(--muted)',Kosten:'var(--blue)'};
 
-/* ---- projectkaart op Projectdossiers (projecten in opdracht) ---- */
-function projKaart(p){ const st=pStand(p), {H,f,nc,ug}=st; const c=client(p.clientId); const stap=pStap(p); const lc=pContacten(p)[0], pc=pContact(p);
-  const contact=lc?`${geleden(lc.d)}, ${lc.bron.toLowerCase()}`:pc.last?geleden(pc.last):'nog geen';
-  const tot=Math.max(f.som,f.gefact,1); const w=v=>(Math.max(0,v)/tot*100).toFixed(1); const k=st.k;
-  /* aanvraag tot en met offerte: nog geen uitvoering en geen facturen, wel de offerte en de begroting */
-  const leadH=`<div class="pk-sec"><span class="lbl">Fase</span><div class="pk-row"><b>${PHASES[p.phase]}</b><small>${esc(st.offT)}</small></div><div class="bar"><i style="width:${(p.phase+1)/5*100}%"></i></div></div>
-    <div class="pk-sec"><div class="pk-3"><div><span class="lbl">Offertewaarde</span><b>${eur0(f.som)}</b></div><div><span class="lbl">Begrote kosten</span><b>${k?eur0(k.direct):'—'}</b></div><div><span class="lbl">Marge begroot</span><b class="${st.margeS==='g'?'up':st.margeS==='r'?'dn':''}">${k?pct(k.marge):'—'}</b></div></div>
-      <small class="muted">${st.urenB?NUM.format(Math.round(st.urenB))+' begrote uren · ':''}bedragen excl. btw</small></div>`;
-  return `<div class="card pcard pk" data-go="project-${p.id.toLowerCase()}">
-    <div class="pk-head">${avatar(p.naam,'lg')}<div><h4>${esc(p.naam)}</h4><span class="muted">${esc(c.naam)} · ${esc(empName(p.leider))} · ${PHASES[p.phase]}</span>
-      <div class="pk-tags">${H.all==='r'||H.all==='o'||(H.all==='g'&&!st.lead)?`<span class="pill ${LV[H.all].c}">${LV[H.all].l}</span>`:''}${st.lead?'':lightsMini(p)}<span class="id">${p.id}</span></div></div></div>
-    ${stap.t?`<p class="pk-stap"><span>Volgende stap:</span> ${esc(stap.t)}</p>`:''}
-    ${st.lead?leadH:`${pOordeelH(p,st)}<div class="pk-sec"><span class="lbl">Planning</span><div class="pk-row"><b>${st.prog}% klaar</b><small>${esc(st.planS)}</small></div><div class="bar s-${H.plan.s==='n'?'g':H.plan.s}"><i style="width:${Math.min(100,st.prog)}%"></i></div></div>
-    <div class="pk-sec"><span class="lbl">Uren</span><div class="pk-row"><b>${NUM.format(r2(ug.u))} / ${st.urenB?NUM.format(Math.round(st.urenB)):'—'} u</b><small>${st.urenP!=null?Math.round(st.urenP)+'% gebruikt':'geen begrote uren'}</small></div><div class="bar s-${st.urenS}"><i style="width:${Math.min(100,st.urenP||0)}%"></i></div></div>
-    <div class="pk-sec"><div class="pk-3"><div><span class="lbl">Betaald</span><b class="up">${eur0(f.betaald)}</b></div><div><span class="lbl">Openstaand</span><b class="${f.vervallen>0?'dn':''}">${eur0(f.open)}</b></div><div><span class="lbl">Te factureren</span><b>${eur0(f.teFact)}</b></div></div>
-      <div class="mbar" title="Betaald, openstaand en nog te factureren van de opdrachtsom"><i class="m-bet" style="width:${w(f.betaald)}%"></i><i class="m-open" style="width:${w(f.open-f.vervallen)}%"></i><i class="m-verv" style="width:${w(f.vervallen)}%"></i></div>
-      <small class="muted">Opdrachtsom ${eur0(f.som)} excl. btw${f.vervallen>0?` · <span class="dn">${eur0(f.vervallen)} vervallen</span>`:''}</small></div>
-    <div class="pk-sec"><div class="pk-3"><div><span class="lbl">Budget</span><b>${nc?eur0(nc.tb):'—'}</b></div><div><span class="lbl">Uitgaven</span><b class="${st.kostS==='r'?'dn':''}">${nc?eur0(nc.tw):'—'}</b></div><div><span class="lbl">Marge verw.</span><b class="${st.margeS==='g'?'up':st.margeS==='r'?'dn':''}">${nc?pct(nc.margeV):'—'}</b></div></div></div>
-    `}<div class="pk-sec pk-last"><span class="muted">Laatste contact</span><b>${esc(contact)}</b></div>
-    <div class="pk-foot"><button class="btn sm" data-act="newtask" data-pid="${p.id}">${ic('plus')}Taak</button><button class="btn sm pri" data-go="project-${p.id.toLowerCase()}">Projectdossier</button></div></div>`; }
-
 /* ---- checklist per fase: (vanzelf) volgt de administratie, de rest vinkt iemand af ---- */
 function pChecklist(p){ const inv=S.invoices.filter(i=>i.pid===p.id), wbs=S.werkbonnen.filter(w=>w.pid===p.id), ink=(S.inkoop||[]).filter(i=>i.pid===p.id); const k=S.kwal&&S.kwal[p.id]; const chk=p.chk||{};
   const uren=(p.uren||[]).reduce((s,x)=>s+(+x.u||0),0); const klus=S.klus||{};
@@ -8182,20 +8132,6 @@ function povChecklist(p,d){ p.cl=p.cl||{}; const wbs=S.werkbonnen.filter(w=>w.pi
     ['Oplevering',[A('rap','Opleverrapport getekend',p.phase>=8),A('eind','Eindfactuur verstuurd',(p.termijnen||[]).length&&inv.some(i=>i.termijn===(p.termijnen.length-1)&&i.status!=='concept')),A('gar','Garantiedossier overgedragen'),A('rev','Om een review gevraagd')]]];
   return F.map(([n,it])=>({n,it,pct:it.length?Math.round(it.filter(x=>x.ok).length/it.length*100):0})); }
 function povBar(v,max,cls){ const w=max?Math.min(100,v/max*100):0; return `<div class="pv-bar ${cls||''}"><i style="width:${w}%"></i></div>`; }
-/* ---- kaartenoverzicht ---- */
-function vProjectoverzicht(){ const f=UI.povF||'lopend'; const L=S.projects.filter(p=>!p.lost&&!p.closed&&(f==='alle'?p.phase>=3:f==='lopend'?p.phase>=4&&p.phase<=7:p.phase>=7));
-  const all=L.map((p,i)=>({p,d:povData(p),i})); const nk=L.filter(pKlaar).length; const cnt=k=>all.filter(x=>x.d.wst===k).length;
-  return `<div class="page"><div class="ph"><div><h1>Project<em>overzicht</em></h1><p>Per project in één oogopslag: planning, uren, kosten en marge, wat er gebeurd is en wat er nog moet gebeuren.</p></div></div>
-  <div class="pv-sum"><div class="card kpi dark"><span class="lbl">Projecten</span><span class="v num">${all.length}</span>${nk?`<span class="s">${all.length-nk} lopend · ${nk} klaar</span>`:''}</div><div class="card kpi"><span class="lbl">Op schema</span><span class="v num up">${cnt('g')}</span></div><div class="card kpi"><span class="lbl">Aandacht</span><span class="v num" style="color:var(--warn)">${cnt('o')}</span></div><div class="card kpi"><span class="lbl">Actie nodig</span><span class="v num dn">${cnt('r')}</span></div><div class="card kpi"><span class="lbl">Verwachte marge</span><span class="v num">${pct(all.reduce((s,x)=>s+x.d.omzet-x.d.verw,0)/Math.max(1,all.reduce((s,x)=>s+x.d.omzet,0))*100,1)}</span></div></div>
-  <div class="seg">${[['lopend','Lopend'],['oplevering','Oplevering & nazorg'],['alle','Alle']].map(([k,l])=>`<button class="${f===k?'on':''}" data-act="pv-f" data-v="${k}">${l}</button>`).join('')}</div>
-  ${all.length?klaarLijsten(all,x=>x.p,({p,d,i})=>{ const st=povSt(d); const c=client(p.clientId); const lc=povComm(p)[0];
-    return `<div class="card pv-card"><div class="pv-top"><span class="pv-av" style="background:${POV_COL[i%POV_COL.length]}">${esc(p.naam.trim()[0])}</span><div class="pv-nm"><b>${esc(p.naam)}</b><small>${esc(c.naam)} · ${esc(empName(p.leider))} · ${PHASES[p.phase]}</small><span class="pill ${st[0]}">${st[1]}</span></div></div>
-      <div class="pv-next"><span>Volgende stap:</span> ${esc(povNext(p))}</div>
-      <div class="pv-sec"><span class="pv-lbl">Planning</span><div class="pv-row"><b>${d.prog}% klaar</b><small>gepland ${d.plan}%${p.eind?` · oplevering ${fmtD(p.eind)}`:''}</small></div>${povBar(d.prog,100,d.prog+5<d.plan?'warn':'')}</div>
-      <div class="pv-sec"><span class="pv-lbl">Uren</span><div class="pv-row"><b>${NUM.format(d.uW)} / ${d.uB?NUM.format(d.uB):'—'} u</b><small>${d.uB?pct(d.uW/d.uB*100,0)+' gebruikt':'geen begrote uren'}</small></div>${povBar(d.uW,d.uB||1,d.uB&&d.uW/d.uB*100>d.prog+10?'bad':'')}</div>
-      <div class="pv-sec pv-money"><div><span class="pv-lbl">Budget</span><b>${eur0(d.budget)}</b></div><div><span class="pv-lbl">Uitgaven</span><b>${eur0(d.uitW)}</b></div><div><span class="pv-lbl">Marge verw.</span><b class="${d.margeV<12?'dn':d.margeV<17?'wn':'up'}">${pct(d.margeV,1)}</b></div></div>
-      <div class="pv-last"><span>Laatste contact</span><b>${lc?`${dagen(lc.d,TODAY)===0?'vandaag':dagen(lc.d,TODAY)+' dagen geleden'}, ${esc(lc.k.toLowerCase())}`:'nog geen'}</b></div>
-      <div class="pv-acts"><button class="btn sm" data-act="pv-meekijk" data-pid="${p.id}">${ic('eye')}Meekijken</button><button class="btn sm" data-act="pv-taak" data-pid="${p.id}">${ic('plus')}Taak</button><a class="btn sm pri" href="/pov-${p.id.toLowerCase()}">Projectdossier</a></div></div>`; },'pv-grid'):'<div class="pv-grid"><div class="empty">Geen projecten in deze weergave.</div></div>'}</div>`; }
 /* ---- dossier ---- */
 const POV_TABS=[['overzicht','Overzicht'],['checklist','Checklist'],['uren','Uren'],['kosten','Kosten & balans'],['inkoop','Inkoop'],['meerwerk','Meerwerk'],['communicatie','Communicatie'],['documenten','Documenten']];
 function vPov(id){ const p=proj(id); if(!p) return '<div class="page"><div class="empty">Project niet gevonden.</div></div>'; const d=povData(p), st=povSt(d), c=client(p.clientId); const tab=UI.povT||'overzicht';
@@ -8211,7 +8147,7 @@ function vPov(id){ const p=proj(id); if(!p) return '<div class="page"><div class
   else if(tab==='inkoop') body=povInkoop(p,d);
   else if(tab==='communicatie') body=povCommTab(p);
   else body=pdTab(p,'documenten');
-  return `<div class="page pv-page"><a class="pv-back" href="/projectoverzicht">${ic('chev')}Projectoverzicht</a>${head}${tabs}${body}</div>`; }
+  return `<div class="page pv-page"><a class="pv-back" href="/projecten">${ic('chev')}Projectoverzicht</a>${head}${tabs}${body}</div>`; }
 function povCL(p,d,full){ const cl=povChecklist(p,d); return `<div class="pv-cl">${cl.map(f=>`<div><div class="pv-clh"><b>${f.n}</b><span class="${f.pct===100?'up':''}">${f.pct}%</span></div>${povBar(f.pct,100,f.pct===100?'ok':'')}${f.it.map(x=>`<label class="pv-ck ${x.ok?'ok':''}"><input type="checkbox" ${x.ok?'checked':''} ${x.auto?'disabled':''} data-pvck="${x.k}" data-pid="${p.id}"><span>${esc(x.t)}${x.auto?' <i>(vanzelf)</i>':''}</span></label>`).join('')}</div>`).join('')}</div>`; }
 function povBalans(p,d,full){ const n=d.n; const rows=n?n.rows:[]; const max=Math.max(d.omzet,d.verw,1);
   return `<div class="card"><div class="card-h"><h3>Balans <em>inkomsten en uitgaven</em></h3><span class="pill ${d.margeV<12?'bad':d.margeV<17?'warn':'ok'}">marge ${pct(d.margeV,1)}</span></div><div class="card-b stack">
@@ -8257,13 +8193,9 @@ function povAsk(p,q){ const d=povData(p); q=q.toLowerCase(); const cl=povCheckli
   if(/meerwerk/.test(q)) return (p.mw||[]).length?(p.mw||[]).map(m=>`${m.nr}: ${m.oms} (${eur0(m.bedrag)}, ${m.status})`).join('; '):'Er is geen meerwerk op dit project.';
   if(/factu|betaal/.test(q)) return `Gefactureerd ${eur0(d.gef)}, betaald ${eur0(d.bet)}, nog te factureren ${eur0(Math.max(0,d.omzet-d.gef))}.`;
   return `${p.naam}: ${povSt(d)[1].toLowerCase()}, ${d.prog}% klaar, marge ${pct(d.margeV,1)}. Volgende stap: ${povNext(p)}.`; }
-Object.assign(R2_ROUTES,{projectoverzicht:()=>vProjectoverzicht()});
-{ const s=SECTIONS.find(x=>x.id==='projecten'); if(s&&!s.r.some(r=>r[0]==='projectoverzicht')) s.r.unshift(['projectoverzicht','Projectoverzicht']); }
-for(const rol in PERM){ const a=PERM[rol]; if(Array.isArray(a)&&a.includes('projecten')&&!a.includes('projectoverzicht')) a.push('projectoverzicht'); }
 { const _r=r2Route; r2Route=function(r){ if(/^pov-/.test(r)) return vPov(r.slice(4).toUpperCase()); return _r(r); }; }
-{ const _k=routeKey; routeKey=function(r){ if(/^pov-/.test(r)) return 'projectoverzicht'; return _k(r); }; }
+{ const _k=routeKey; routeKey=function(r){ if(/^pov-/.test(r)) return 'projecten'; return _k(r); }; }
 document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act]'); if(!el) return; const a=el.dataset.act; if(!/^pv-/.test(a)) return; e.stopPropagation(); e.preventDefault();
-  if(a==='pv-f'){ UI.povF=el.dataset.v; render(); }
   if(a==='pv-tab'){ UI.povT=el.dataset.v; render(); scrollTo({top:0,behavior:'smooth'}); }
   if(a==='pv-taak'){ mTask(null,el.dataset.pid); }
   if(a==='pv-meekijk'){ UI.hubPid=el.dataset.pid; go('servicehub'); toast('Klantportaal: zo ziet de klant het project.'); }
@@ -8271,7 +8203,7 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
 document.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&t.dataset.pvck){ const p=proj(t.dataset.pid); p.cl=p.cl||{}; p.cl[t.dataset.pvck]=t.checked; addActivity(p,`Checklist: ${t.closest('label').textContent.trim()} ${t.checked?'afgevinkt':'heropend'}`,'mut'); commit(); } },true);
 document.addEventListener('keydown',e=>{ const t=e.target; if(t.id!=='pv-q'||e.key!=='Enter') return; e.preventDefault(); const p=proj(t.dataset.pid); const box=t.parentElement.querySelector('.pv-ans'); box.innerHTML=`<div class="pv-a"><span class="novaav sm">${ic('spark')}</span><div>${esc(povAsk(p,t.value))}</div></div>`; },true);
 /* nieuwe route bij project-links vanuit Vandaag-kaarten: blijft #project-…; projectkaart in uitvoering krijgt link naar overzicht */
-{ const _n=novaR2; novaR2=function(t){ if(_n(t)) return true; if(/projectoverzicht|hoe staan de projecten|marge per project/.test(t)){ go('projectoverzicht'); novaSay('Hier staan alle lopende projecten met planning, uren, kosten en marge.'); return true; } return false; }; }
+{ const _n=novaR2; novaR2=function(t){ if(_n(t)) return true; if(/projectoverzicht|hoe staan de projecten|marge per project/.test(t)){ UI.projFilter='alle'; go('projecten'); novaSay('Hier staan alle projecten, met bij lopend werk de planning, uren, kosten en marge.'); return true; } return false; }; }
 UI.povT=UI.povT||'overzicht';
 addEventListener('hashchange',()=>{ if(/^#pov-/.test(osHash())&&UI._povLast!==osHash()){ UI.povT='overzicht'; UI._povLast=osHash(); } });
 
@@ -8747,7 +8679,7 @@ function vPartnerfunnel(){ const all=S.projects.filter(p=>isPartnerProj(p)&&pfCo
     return `<div class="pfn-row ${late?'late':''}"><span class="pfn-av">${pfIni(c)}</span><a class="pfn-t" href="/project-${p.id.toLowerCase()}"><b>${esc(p.naam.replace(/^[^·]*·\s*/,''))}</b><small>${esc(c.naam)}${p.plaats?' · '+esc(p.plaats):''}</small></a>
       <span class="pfn-step s-${k}">${esc(PF_COLS.find(x=>x[0]===k)[1])}</span><span class="pfn-v">${v?eur0(v):'<i>nog calculeren</i>'}</span><span class="pfn-dl">${it.startWens?`${ic('clock')}${esc(it.startWens)}`:''}</span>
       <span class="pfn-d ${late?'bad':''}">${d===0?'vandaag':d+' '+(d===1?'dag':'dagen')}${late?' · te lang':''}</span><span class="pfn-a">${pfAction(p,k)}</span></div>`; }).join(''):`<div class="empty">${ic('check')}<div>Niets ${st==='alle'?'in de funnel':'in deze stap'}${cid?' voor deze partner':''}.</div></div>`}</div>
-  <p class="muted pfn-foot">${uitv} ${uitv===1?'opdracht':'opdrachten'} in uitvoering · <a href="/projecten">naar dossiers</a> · Streeftijd per stap: opdrachtuitvraag ${PF_SLA.uitvraag} dagen, offerte versturen ${PF_SLA.offerte} dag, akkoord ${PF_SLA.akkoord} dagen, inplannen ${PF_SLA.planning} dagen.</p></div>`; }
+  <p class="muted pfn-foot">${uitv} ${uitv===1?'opdracht':'opdrachten'} in uitvoering · <a href="/projecten">naar het projectoverzicht</a> · Streeftijd per stap: opdrachtuitvraag ${PF_SLA.uitvraag} dagen, offerte versturen ${PF_SLA.offerte} dag, akkoord ${PF_SLA.akkoord} dagen, inplannen ${PF_SLA.planning} dagen.</p></div>`; }
 Object.assign(R2_ROUTES,{partnerfunnel:()=>vPartnerfunnel()});
 { const s=SECTIONS.find(x=>x.r&&x.r.some(r=>r[0]==='sales')); if(s&&!s.r.some(r=>r[0]==='partnerfunnel')){ const i=s.r.findIndex(r=>r[0]==='sales'); s.r.splice(i+1,0,['partnerfunnel','Partnerfunnel']); } }
 for(const rol in PERM){ const a=PERM[rol]; if(Array.isArray(a)&&a.includes('sales')&&!a.includes('partnerfunnel')) a.push('partnerfunnel'); }
@@ -8780,8 +8712,13 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
 /* ---- Budget & facturen per project ---- */
 const BK=[['m','Materiaal','#22416B'],['o','Onderaanneming','#3E6BA8'],['e','Materieel','#7D93B2'],['v','Overig','#B9C4D4']];
 const isMtL=i=>/verhuur|materieel/i.test(i.lev||'');
-{ const _n=nacalc; nacalc=function(p){ const r=_n(p); if(!r) return r; const ink=(S.inkoop||[]).filter(i=>i.pid===p.id&&i.status!=='afgewezen'&&i.soort); if(!ink.length) return r; const R=n=>r.rows.find(x=>x.n===n);
+/* wat onderaannemers op dit project factureerden, per partnerbedrijf. Hun factuur is de echte kostenpost: de gegunde prijs en de uren
+   van hun werkbonnen tellen daarnaast niet nog eens mee (28 december 2026). */
+function oaGeboekt(p){ const M={}; for(const i of S.inkoop||[]){ if(i.pid!==p.id||i.status==='afgewezen'||i.soort!=='o') continue; const x=i.subInv&&(S.subInv||[]).find(y=>y.id===i.subInv), s=x?sub(x.sid):S.subs.find(y=>y.naam===i.lev); if(s) M[s.id]=(M[s.id]||0)+(+i.bedrag||0); } return M; }
+function oaUren(p,s){ if(!s||!s.empId) return 0; const ug=pUren(p), t=+((emp(s.empId)||{}).tarief)||+(p.begroting&&p.begroting.rate)||55; const L=ug.bron==='urenstaat'?(p.uren||[]).filter(u=>u.emp===s.empId).map(u=>+u.u||0):S.werkbonnen.filter(w=>w.pid===p.id&&w.emp===s.empId&&wbIdx(w.status)>=wbIdx('goedgekeurd')).map(w=>+w.uren||0); return L.reduce((a,u)=>a+u*t,0); }
+{ const _n=nacalc; nacalc=function(p){ const r=_n(p); if(!r) return r; const ink=(S.inkoop||[]).filter(i=>i.pid===p.id&&i.status!=='afgewezen'&&i.soort); if(!ink.length) return r; const R=n=>r.rows.find(x=>x.n===n), oaV=R('Onderaanneming').v;
   for(const i of ink){ const amt=+i.bedrag||0; const was=isMtL(i)?'Materieel':'Materiaal'; const to={m:'Materiaal',e:'Materieel',o:'Onderaanneming',v:'Overig'}[i.soort]; if(was===to) continue; R(was).w-=amt; R(was).v=Math.max(R(was).b,R(was).w); R(to).w+=amt; R(to).v=Math.max(R(to).v,R(to).w); }
+  for(const [sid,f] of Object.entries(oaGeboekt(p))){ const g=(S.rfqs||[]).filter(q=>q.pid===p.id&&q.awardedTo===sid&&(q.status==='gegund'||q.status==='afgerond')).reduce((s,q)=>s+awardPrice(q),0), u=oaUren(p,sub(sid)), o=R('Onderaanneming'), a=R('Arbeid'); o.w-=Math.min(g,f); o.v=Math.max(oaV,o.w); a.w-=Math.min(u,f); a.v-=Math.min(u,f); }
   const oaInv=ink.filter(i=>i.soort==='o').reduce((s,i)=>s+(+i.bedrag||0),0); const oa=R('Onderaanneming'); if(oaInv){ oa.s+=` · ${eur0(oaInv)} gefactureerd door onderaannemers`; }
   r.tw=r.rows.reduce((s,x)=>s+x.w,0); r.tv=r.rows.reduce((s,x)=>s+x.v,0); r.afw=r.tb?(r.tv-r.tb)/r.tb*100:0; r.margeV=r.val?(r.val-r.tv)/r.val*100:0; return r; }; }
 function bgVastBudget(p){ const b=p.begroting; if(!b) return null; let n=0; const cat={a:0,m:0,e:0,o:0,v:0}; const rate=+b.rate||55; for(const ch of b.chapters||[]) for(const pr of ch.pars||[]) for(const l of pr.lines||[]){ if(!isLine(l)||!(+l.q)) continue; if(l.vast){ n++; const pl=S.prijslijst.find(x=>x.oms===l.d||String(l.d).startsWith(x.oms)); const k=pl?({m:'m',e:'e',o:'o',v:'v'}[pl.soort]||'o'):'o'; cat[k]+=(+l.q)*(pl?+pl.prijs:+l.v||0); } else { cat.a+=(+l.q)*(+l.n||0)*(l.r==null?rate:+l.r); cat.m+=(+l.q)*(+l.m||0); cat.e+=(+l.q)*(+l.e||0); cat.o+=(+l.q)*(+l.o||0); cat.v+=(+l.q)*(+l.v||0); } } return n?{n,cat}:null; }
@@ -8792,7 +8729,7 @@ function bgData(p){ const n=nacalc(p); if(!n) return null; const ink=(S.inkoop||
   const vb=bgVastBudget(p); if(vb){ const map={Materiaal:'m',Materieel:'e',Onderaanneming:'o',Overig:'v',Arbeid:'a'}; rows.forEach(r=>{ const k=map[r.n]; r.b=(vb.cat[k]||0); r.rest=r.b-r.besteed-r.verpl; if(k==='o'&&vb.n) r.s=`${vb.n} regels met vaste verkoopprijs, budget op kostprijs (prijslijst)`+(r.s?' · '+r.s:''); }); }
   const B=rows.reduce((s,r)=>s+r.b,0), U=rows.reduce((s,r)=>s+r.besteed,0), V=rows.reduce((s,r)=>s+r.verpl,0);
   const flow={}; const add=(k,v,t)=>{ if(!v) return; (flow[k]=flow[k]||{v:0,t}).v+=v; };
-  for(const w of n.done) add(empName(w.emp)+' (uren)',(+w.uren||0)*(+((emp(w.emp)||{}).tarief)||+p.begroting.rate||55),'Arbeid');
+  const gf=oaGeboekt(p); for(const w of n.done){ const s=S.subs.find(x=>x.empId&&x.empId===w.emp), k=(+w.uren||0)*(+((emp(w.emp)||{}).tarief)||+p.begroting.rate||55), af=s?Math.min(k,gf[s.id]||0):0; if(af) gf[s.id]-=af; add(empName(w.emp)+' (uren)',k-af,'Arbeid'); }
   for(const i of ink) add(i.lev||'Onbekend',+i.bedrag||0,{m:'Materiaal',o:'Onderaanneming',e:'Materieel',v:'Overig'}[i.soort]||(isMtL(i)?'Materieel':'Materiaal'));
   const inv=S.invoices.filter(i=>i.pid===p.id); const fx=i=>i.btwVerlegd?+i.bedrag:(+i.bedrag)*iF(i);
   return {vast:!!vb,n,rows,B,U,V,R:B-U-V,flow:Object.entries(flow).map(([k,x])=>({k,...x})).sort((a,b)=>b.v-a.v),ink,inv,val:n.val,gef:inv.filter(i=>i.status!=='concept').reduce((s,i)=>s+(+i.bedrag||0),0),bet:inv.filter(i=>i.status==='betaald').reduce((s,i)=>s+(+i.bedrag||0),0),fx}; }
@@ -9210,6 +9147,8 @@ function pivNext(x){ if(x.st==='ingediend'&&!x.pid) return 'Wij koppelen hem eer
    ingediend (de partner kan er daarna niets meer aan wijzigen, dus een bestand dat later binnenkomt zou verloren gaan), en de
    partner kiest de klus zelf. Staat zijn klus er niet bij, dan dient hij in zonder project en koppelt kantoor hem bij het beoordelen. */
 const PIV_GEEN='-', PIV_ACCEPT='.pdf,image/jpeg,image/png,image/webp'; let PIV_UP=null;
+/* staat er precies één facturatiebon open, dan is die alvast gekozen */
+const pivLeeg=s=>{ const L=fbOpen(s.id), b=L.length===1?L[0]:null; return {pid:b?b.pid:pivKeuze(pivProjects(s)),fbon:b?b.nr:'',nr:'',bedrag:'',oms:b?b.oms:''}; };
 const pivKeuze=ps=>ps.length===1?ps[0].id:ps.length?'':PIV_GEEN;
 const pivKlus=p=>[p.naam,[p.adres,p.plaats].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
 const pivUrl=x=>x&&x.file&&String(x.file.url||'').startsWith('/os/bestanden/')?x.file.url:'';
@@ -9219,9 +9158,9 @@ function pivFileBox(F,sid){ const f=F.file; if(!f) return `<div class="full" id=
 function pivPortal(s){ const L=pivOf(s.id); const open=L.filter(x=>['ingediend','beoordeeld','ingepland'].includes(x.st)); const paid=L.filter(x=>x.st==='betaald'); const nextPay=L.filter(x=>x.st==='ingepland').sort((a,b)=>a.betaalOp<b.betaalOp?-1:1)[0];
   const ps=pivProjects(s); const F=UI.pivForm;
   return `<div class="grid g3 piv-kpi"><div class="card kpi dark"><span class="lbl">Openstaand bij Renovion</span><span class="v num">${eur0(open.reduce((a,x)=>a+pivTot(x),0))}</span><span class="s">${open.length} ${open.length===1?'factuur':'facturen'}</span></div><div class="card kpi"><span class="lbl">Eerstvolgende betaling</span><span class="v num">${nextPay?fmtD(nextPay.betaalOp):'—'}</span><span class="s">${nextPay?eur(pivTot(nextPay))+' · factuur '+esc(nextPay.nr):'nog niets ingepland'}</span></div><div class="card kpi"><span class="lbl">Betaald ${TODAY.slice(0,4)}</span><span class="v num">${eur0(paid.filter(x=>(x.betaaldOp||'').startsWith(TODAY.slice(0,4))).reduce((a,x)=>a+pivTot(x),0))}</span><span class="s">${paid.length} ${paid.length===1?'factuur':'facturen'}</span></div></div>
-  <div class="card"><div class="card-h"><h3>Factuur indienen</h3><small class="muted">Komt direct bij het juiste project en gaat naar de projectleider. Mailen hoeft niet.</small></div><div class="card-b">
+  ${fbPortaal(s)}<div class="card"><div class="card-h"><h3>Factuur indienen</h3><small class="muted">Komt direct bij het juiste project en gaat naar de projectleider. Mailen hoeft niet.</small></div><div class="card-b">
     ${F?`<form class="fg piv-form" data-form="pivf" onsubmit="return false">
-      ${pivFileBox(F,s.id)}
+      ${pivFileBox(F,s.id)}${fbVeld(s,F)}
       <div class="f full"><label for="pv-p">Voor welke klus</label><select class="in" id="pv-p" name="pid">${ps.length>1&&!F.pid?'<option value="">Kies de klus</option>':''}${ps.map(p=>`<option value="${p.id}" ${F.pid===p.id?'selected':''}>${esc(pivKlus(p))}</option>`).join('')}<option value="${PIV_GEEN}" ${F.pid===PIV_GEEN?'selected':''}>Mijn klus staat er niet bij</option></select><small class="muted" id="pv-h" ${F.pid===PIV_GEEN?'':'hidden'}>Zet het adres van de klus in de omschrijving. Wij koppelen je factuur dan aan het juiste project.</small></div>
       <div class="f"><label for="pv-n">Factuurnummer</label><input class="in" id="pv-n" name="nr" maxlength="60" value="${esc(F.nr||'')}" required></div><div class="f"><label for="pv-d">Factuurdatum</label><input class="in" type="date" id="pv-d" name="d" value="${F.d||TODAY}"></div>
       <div class="f"><label for="pv-b">Bedrag excl. btw (€)</label><input class="in" id="pv-b" name="bedrag" inputmode="decimal" value="${esc(F.bedrag||'')}" required></div><div class="f"><label>Btw</label><label class="row" style="gap:8px;min-height:40px;cursor:pointer"><input type="checkbox" name="verlegd" ${F.verlegd!==false?'checked':''}> Btw verlegd</label></div>
@@ -9234,18 +9173,20 @@ function pivPortal(s){ const L=pivOf(s.id); const open=L.filter(x=>['ingediend',
   h=h.replace(/(data-act="pp-tab" data-t="documenten">[\s\S]*?<\/button>)/,`$1<button class="tab ${tab==='facturen'?'on':''}" data-act="pp-tab" data-t="facturen">Facturen${L.some(x=>x.st==='afgekeurd')?'<span class="c ppd-c">!</span>':''}</button>`);
   if(tab==='facturen') h=h.replace(/<\/div>\s*$/,`<div class="piv-wrap">${pivPortal(s)}</div></div>`);
   return h; }; R2_ROUTES.partner=vPartner; }
-function pivReadForm(){ const f=document.querySelector('form[data-form="pivf"]'); if(!f) return null; return {pid:f.pid.value,nr:f.nr.value.trim(),d:f.d.value||TODAY,bedrag:f.bedrag.value.trim(),verlegd:f.verlegd.checked,oms:f.oms.value.trim()}; }
+function pivReadForm(){ const f=document.querySelector('form[data-form="pivf"]'); if(!f) return null; return {pid:f.pid.value,fbon:f.fbon?f.fbon.value:'',nr:f.nr.value.trim(),d:f.d.value||TODAY,bedrag:f.bedrag.value.trim(),verlegd:f.verlegd.checked,oms:f.oms.value.trim()}; }
 /* de server neemt per bestand 8 MB aan: een grote telefoonfoto verkleinen we eerst, een te grote pdf melden we meteen */
 const PIV_MB=8; async function pivKlein(file){ if(!/^image\//.test(file.type||'')||file.size<=3*1048576) return file; try{ const src=await downscale(file,2400); return src?await (await fetch(src)).blob():file; }catch(e){ return file; } }
 function pivFromFile(s,file){ if(!s||!file) return; if(file.type?!/^(application\/pdf|image\/)/.test(file.type):!/\.pdf$/i.test(file.name)) return toast('Kies een pdf of een foto van je factuur.','warn'); if(file.size>PIV_MB*1048576&&!/^image\//.test(file.type||'')) return toast(`Het bestand is groter dan ${PIV_MB} MB. Sla de factuur kleiner op en probeer het opnieuw.`,'warn');
-  const F=UI.pivForm=Object.assign({pid:pivKeuze(pivProjects(s)),nr:'',bedrag:'',oms:''},UI.pivForm,pivReadForm()||{}); const g=bgGuess(file.name), fl={naam:file.name,size:file.size};
+  const F=UI.pivForm=Object.assign(pivLeeg(s),UI.pivForm,pivReadForm()||{}); const g=bgGuess(file.name), fl={naam:file.name,size:file.size};
   F.guess=!F.nr&&!!g.nr; if(F.guess) F.nr=g.nr; if(!F.bedrag&&g.bedrag&&/\d,\d{2}(?!\d)|€|\beur/i.test(file.name)) F.bedrag=NUM.format(g.bedrag); /* een los getal in de naam is meestal het nummer, niet het bedrag */
   F.file=fl; F.up='bezig'; F.err=''; render();
   PIV_UP=pivKlein(file).then(b=>{ if(b.size>PIV_MB*1048576) throw new Error(`De foto is groter dan ${PIV_MB} MB.`); fl.size=b.size; return OSB.uploadBlob(b,file.name); }).then(url=>{ fl.url=url; if(F.file===fl) F.up=''; },err=>{ if(F.file===fl){ F.up='fout'; F.err=err.message||''; } }).then(()=>{ const b=document.getElementById('pv-file'); if(b&&UI.pivForm===F&&F.file===fl) b.outerHTML=pivFileBox(F,s.id); }); }
 /* wat de partner invulde blijft staan als het scherm intussen opnieuw wordt getekend (wijzigingen van anderen) */
-for(const ev of ['input','change']) document.addEventListener(ev,e=>{ if(!UI.pivForm||!e.target.closest||!e.target.closest('form[data-form="pivf"]')||e.target.type==='file') return; Object.assign(UI.pivForm,pivReadForm()); const h=document.getElementById('pv-h'); if(h) h.hidden=UI.pivForm.pid!==PIV_GEEN; });
+for(const ev of ['input','change']) document.addEventListener(ev,e=>{ if(!UI.pivForm||!e.target.closest||!e.target.closest('form[data-form="pivf"]')||e.target.type==='file') return; const frm=e.target.closest('form'), b=frm.fbon&&fbGet(frm.fbon.value); /* de bon bepaalt de klus; een andere klus hoort niet bij die bon */
+  if(e.target.name==='fbon'&&b) frm.pid.value=b.pid; if(e.target.name==='pid'&&b&&b.pid!==frm.pid.value) frm.fbon.value='-'; Object.assign(UI.pivForm,pivReadForm()); const ft=document.getElementById('pv-fbt'); if(ft) [ft.className,ft.textContent]=fbVeldT(UI.pivForm); const h=document.getElementById('pv-h'); if(h) h.hidden=UI.pivForm.pid!==PIV_GEEN; });
 async function pivIndienen(s,btn){ const f=document.querySelector('form[data-form="pivf"]'), F=UI.pivForm; if(!f||!F) return; Object.assign(F,pivReadForm()); const bedrag=Math.round(parseNL(F.bedrag)*100)/100;
   if(!F.file) return toast('Voeg eerst je factuur toe als pdf of foto.','warn');
+  if(f.fbon&&!F.fbon) return fieldErr(f,'fbon','Kies bij welke facturatiebon deze factuur hoort.');
   if(!F.pid) return fieldErr(f,'pid','Kies voor welke klus deze factuur is.');
   if(!F.nr) return fieldErr(f,'nr','Vul het factuurnummer in.');
   if(pivOf(s.id).some(y=>String(y.nr).toLowerCase()===F.nr.toLowerCase()&&y.st!=='afgekeurd')) return fieldErr(f,'nr',`Factuur ${F.nr} heb je al ingediend.`);
@@ -9253,8 +9194,8 @@ async function pivIndienen(s,btn){ const f=document.querySelector('form[data-for
   if(F.pid===PIV_GEEN&&!F.oms) return fieldErr(f,'oms','Zet hier het adres van de klus, dan koppelen wij je factuur aan het juiste project.');
   if(F.up==='bezig'){ btn.disabled=true; btn.textContent='Bezig met uploaden…'; await PIV_UP; if(UI.pivForm!==F) return; if(btn.isConnected){ btn.disabled=false; btn.innerHTML=`${ic('send')}Factuur indienen`; } }
   if(!F.file||!F.file.url) return toast('Je factuur is nog niet geüpload. Kies het bestand opnieuw.','warn');
-  const p=F.pid===PIV_GEEN?null:proj(F.pid);
-  pivSubmit({id:uid('piv'),sid:s.id,pid:p?p.id:'',nr:F.nr,d:F.d||TODAY,in:TODAY,bedrag,verlegd:F.verlegd,oms:F.oms,file:F.file,bron:'portal',st:'ingediend',log:[{st:'ingediend',d:TODAY,door:s.contact||s.naam,txt:'Ingediend via partnerportaal'}]}); UI.pivForm=null;
+  const fb=fbGet(F.fbon), p=fb?proj(fb.pid):F.pid===PIV_GEEN?null:proj(F.pid);
+  pivSubmit({id:uid('piv'),sid:s.id,pid:p?p.id:'',...(fb?{fbon:fb.nr}:{}),nr:F.nr,d:F.d||TODAY,in:TODAY,bedrag,verlegd:F.verlegd,oms:F.oms,file:F.file,bron:'portal',st:'ingediend',log:[{st:'ingediend',d:TODAY,door:s.contact||s.naam,txt:'Ingediend via partnerportaal'}]}); UI.pivForm=null;
   commit(p?`Factuur ${F.nr} staat bij ${p.naam}. Je ziet hier de status.`:`Factuur ${F.nr} is ingediend. Wij koppelen hem aan het juiste project.`); }
 document.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&t.dataset.pivfile){ e.stopImmediatePropagation(); const f=t.files[0]; t.value=''; pivFromFile(sub(t.dataset.pivfile),f); } },true);
 window.addEventListener('drop',e=>{ const z=e.target.closest&&e.target.closest('[data-pivdrop]'); if(!z) return; e.preventDefault(); e.stopImmediatePropagation(); pivFromFile(sub(z.dataset.pivdrop),[...(e.dataTransfer.files||[])][0]); },true);
@@ -9264,7 +9205,7 @@ function pivRow(x,ctx){ const s=sub(x.sid)||{naam:'?'}; const p=proj(x.pid)||{na
   return `<div class="piv-r"><div class="grow"><b>${esc(s.naam)} · factuur ${esc(x.nr)} · ${eur(+x.bedrag)}</b><small>${ctx==='proj'?'':p.id?`<a href="/project-${p.id.toLowerCase()}">${esc(p.naam)}</a> · `:'<b class="dn">Nog geen project</b> · '}${fmtD(x.in)} via ${x.bron==='mail'?'admin-mail (gekoppeld)':'partnerportaal'}${x.verlegd?' · btw verlegd':''}${x.st==='ingediend'?' · beoordelen: '+esc(pivLeider(proj(x.pid))):''}${x.st==='ingepland'?' · betaling '+fmtD(x.betaalOp):''}${x.st==='afgekeurd'?' · '+esc(x.reden||''):''}</small></div>${pivPill(x)}${pivUrl(x)?`<a class="btn xs" href="${esc(pivUrl(x))}" target="_blank" rel="noopener">${ic('file')}Factuur</a>`:''}<button class="btn xs ghost" data-act="piv-open" data-id="${x.id}" aria-label="Details">${ic('eye')}</button>${act}</div>`; }
 /* projectdossier → Budget & facturen */
 { const _t=pdTab; pdTab=function(p,tab){ let h=_t(p,tab); if(tab!=='budget') return h; const L=(S.subInv||[]).filter(x=>x.pid===p.id); if(!L.length) return h; const todo=L.filter(x=>x.st==='ingediend').length;
-  const card=`<div class="card piv-card"><div class="card-h"><h3>Facturen van onderaannemers ${todo?`<span class="pill warn">${todo} te beoordelen</span>`:''}</h3><small class="muted">Na goedkeuring gaan ze naar de administratie en tellen ze mee als kosten</small></div><div class="card-b piv-rl">${L.sort((a,b)=>pivIdx(a.st)-pivIdx(b.st)).map(x=>pivRow(x,'proj')).join('')}</div></div>`;
+  const card=`<div class="card piv-card"><div class="card-h"><h3>Facturen van onderaannemers ${todo?`<span class="pill warn">${todo} te beoordelen</span>`:''}</h3><small class="muted">Na goedkeuring door de projectleider geboekt als kosten op dit project</small></div><div class="card-b piv-rl">${L.sort((a,b)=>pivIdx(a.st)-pivIdx(b.st)).map(x=>pivRow(x,'proj')).join('')}</div></div>`;
   const i=h.indexOf('<div class="card"><div class="card-h"><h3>Facturen aan'); return i>-1?h.slice(0,i)+card+h.slice(i):h+card; }; }
 /* Inkoop: wachtrij administratie + mail koppelen */
 function pivAdmin(){ const L=S.subInv||[]; const f=UI.pivF||'admin'; const by={pl:L.filter(x=>x.st==='ingediend'),admin:L.filter(x=>x.st==='beoordeeld'),plan:L.filter(x=>x.st==='ingepland'),done:L.filter(x=>x.st==='betaald'||x.st==='afgekeurd')}; const M=S.subMail||[];
@@ -9287,7 +9228,7 @@ function pivProjKeuze(x){ const s=sub(x.sid), ps=s?pivProjects(s):[]; const rest
   return `<div class="f"><label for="pv-pid">Project</label><select class="in" id="pv-pid" data-id="${x.id}">${proj(x.pid)?'':'<option value="">Kies het project</option>'}${ps.length?`<optgroup label="Klussen van deze partner">${ps.map(o).join('')}</optgroup>`:''}<optgroup label="Alle lopende projecten">${rest.map(o).join('')}</optgroup></select>${proj(x.pid)?'':'<small class="muted">De partner vond zijn klus niet in het portaal. Kies het project, dan staat de factuur daar meteen bij.</small>'}</div>`; }
 document.addEventListener('change',e=>{ const t=e.target; if(t.id!=='pv-pid'||!t.value) return; const x=(S.subInv||[]).find(y=>y.id===t.dataset.id), p=proj(t.value); if(!x||!p||x.st!=='ingediend'||x.pid===p.id) return; const r=(document.getElementById('pv-r')||{}).value||'';
   x.pid=p.id; (x.log=x.log||[]).push({st:'gekoppeld',d:TODAY,door:myName(),txt:p.naam}); addActivity(p,`Factuur ${x.nr} van ${(sub(x.sid)||{}).naam||'partner'} (${eur(+x.bedrag)}) gekoppeld aan dit project`,'vio'); commit(`Factuur ${x.nr} staat nu bij ${p.naam}`); pivReview(x); const i=document.getElementById('pv-r'); if(i) i.value=r; });
-function pivReview(x){ modal(`Factuur ${esc(x.nr)} beoordelen`,`${pivDetail(x)}${pivProjKeuze(x)}<div class="f"><label for="pv-r">Opmerking of reden bij afkeuren</label><input class="in" id="pv-r" placeholder="Bijv. bedrag wijkt af van de werkbon"></div>`,`<button class="btn" data-act="mclose">Later</button><button class="btn danger-ghost" data-act="piv-rej" data-id="${x.id}">Afkeuren</button><button class="btn pri" data-act="piv-ok" data-id="${x.id}">${ic('check')}Goedkeuren en doorzetten naar administratie</button>`,true); }
+function pivReview(x){ modal(`Factuur ${esc(x.nr)} beoordelen`,`${pivDetail(x)}${pivProjKeuze(x)}<div class="f"><label for="pv-r">Opmerking of reden bij afkeuren</label><input class="in" id="pv-r" placeholder="Bijv. bedrag wijkt af van de werkbon"></div>`,`<button class="btn" data-act="mclose">Later</button><button class="btn danger-ghost" data-act="piv-rej" data-id="${x.id}">Afkeuren</button><button class="btn pri" data-act="piv-ok" data-id="${x.id}">${ic('check')}Goedkeuren en boeken</button>`,true); }
 function pivLink(m){ const g=bgGuess(m.naam); const sid=g.sub?g.sub.id:''; const s=sid?sub(sid):null; const ps=s?pivProjects(s):[]; const all=S.projects.filter(p=>p.phase>=4&&p.phase<=8);
   modal('Factuur uit de mail koppelen',`<div class="alert info">${ic('spark')}<div class="grow"><b>${esc(m.naam)}</b><br><small>van ${esc(m.van)} · Nova herkende ${g.sub?'partner <b>'+esc(g.sub.naam)+'</b>':'geen partner'}${g.bedrag?' en bedrag '+eur(g.bedrag):''}. Controleer en kies de klus.</small></div></div>
   <form class="fg" data-form="pml"><div class="f"><label for="pm-s">Onderaannemer</label><select class="in" id="pm-s" name="sid">${S.subs.map(x=>`<option value="${x.id}" ${x.id===sid?'selected':''}>${esc(x.naam)}</option>`).join('')}</select></div>
@@ -9295,18 +9236,18 @@ function pivLink(m){ const g=bgGuess(m.naam); const sid=g.sub?g.sub.id:''; const
   <div class="f"><label for="pm-n">Factuurnummer</label><input class="in" id="pm-n" name="nr" value="${esc(g.nr)}"></div><div class="f"><label for="pm-b">Bedrag excl. btw (€)</label><input class="in" id="pm-b" name="bedrag" inputmode="decimal" value="${g.bedrag?String(g.bedrag).replace('.',','):''}"></div>
   <div class="f"><label for="pm-d">Factuurdatum</label><input class="in" type="date" id="pm-d" name="d" value="${m.d}"></div><div class="f"><label>Btw</label><label class="row" style="gap:8px;min-height:40px;cursor:pointer"><input type="checkbox" name="verlegd" checked> Btw verlegd</label></div></form>`,
   `<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="pm-save" data-id="${m.id}">${ic('link')}Koppelen en naar projectleider</button>`); }
-function pivSubmit(x){ S.subInv=S.subInv||[]; S.subInv.push(x); const p=proj(x.pid); S.notifs=S.notifs||[]; S.notifs.unshift({t:`Factuur ${x.nr} van ${sub(x.sid).naam} (${eur(+x.bedrag)}) ${p?`te beoordelen · ${p.naam}`:'nog te koppelen aan een project'}`,d:TODAY}); if(p) addActivity(p,`${sub(x.sid).naam} diende factuur ${x.nr} in (${eur(+x.bedrag)}) via ${x.bron==='mail'?'de admin-mail':'het partnerportaal'}. Te beoordelen door ${pivLeider(p)}.`,'vio'); }
+function pivSubmit(x){ S.subInv=S.subInv||[]; S.subInv.push(x); const p=proj(x.pid); S.notifs=S.notifs||[]; S.notifs.unshift({t:`Factuur ${x.nr} van ${sub(x.sid).naam} (${eur(+x.bedrag)}) ${p?`te beoordelen · ${p.naam}`:'nog te koppelen aan een project'}`,d:TODAY}); if(p) addActivity(p,`${sub(x.sid).naam} diende factuur ${x.nr} in (${eur(+x.bedrag)}) via ${x.bron==='mail'?'de admin-mail':'het partnerportaal'}${x.fbon?`, bij facturatiebon ${x.fbon}`:''}. Te beoordelen door ${pivLeider(p)}.`,'vio'); }
 document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act^="piv-"],[data-act^="pm-"]'); if(!el) return; const a=el.dataset.act; e.stopImmediatePropagation(); e.preventDefault(); const x=(S.subInv||[]).find(y=>y.id===el.dataset.id); const s=ppCur();
-  if(a==='piv-new'){ UI.pivForm={pid:pivKeuze(pivProjects(s))}; render(); return; }
+  if(a==='piv-new'){ UI.pivForm=pivLeeg(s); render(); return; }
   if(a==='piv-cancel'){ UI.pivForm=null; render(); return; }
   if(a==='piv-nofile'){ Object.assign(UI.pivForm,pivReadForm(),{file:null,guess:false,up:''}); render(); return; }
   if(a==='piv-submit'){ if(s) pivIndienen(s,el); return; }
   if(a==='piv-f'){ UI.pivF=el.dataset.f; render(); return; }
   if(a==='piv-open'&&x){ modal(`Factuur ${esc(x.nr)} · ${esc(sub(x.sid).naam)}`,`<div class="row" style="gap:8px">${pivPill(x)}</div>${x.st!=='afgekeurd'?pivSteps(x):''}${pivDetail(x)}`,`<button class="btn pri" data-act="mclose">Sluiten</button>`,true); return; }
   if(a==='piv-review'&&x) return pivReview(x);
-  if(a==='piv-ok'&&x){ const p=proj(x.pid); if(!p) return toast('Kies eerst bij welk project deze factuur hoort.','warn'); const opm=(document.getElementById('pv-r')||{}).value||''; pivLog(x,'beoordeeld',pivLeider(p),opm||'Goedgekeurd'); S.inkoop=S.inkoop||[]; const nr=(sub(x.sid).naam.split(' ').map(w=>w[0]).join('').slice(0,3).toUpperCase())+'-'+x.nr; S.inkoop.push({nr,lev:sub(x.sid).naam,pid:x.pid,po:'',datum:x.d,verval:addDays(TODAY,30),bedrag:+x.bedrag,status:'goedgekeurd',soort:'o',ch:'',file:x.file,subInv:x.id}); x.ink=nr;
-    if(p) addActivity(p,`Factuur ${x.nr} van ${sub(x.sid).naam} goedgekeurd en doorgezet naar de administratie`,'ok'); closeModal(); commit(`Goedgekeurd en doorgezet naar de administratie. Telt nu mee in het budget.`); return; }
-  if(a==='piv-rej'&&x){ const r=((document.getElementById('pv-r')||{}).value||'').trim(); if(!r) return toast('Geef een reden op; de partner ziet die in het portaal.','warn'); x.reden=r; pivLog(x,'afgekeurd',pivLeider(proj(x.pid)),r); S.outbox=S.outbox||[]; S.outbox.unshift({d:TODAY,aan:sub(x.sid).mail,onderwerp:`Factuur ${x.nr} afgekeurd`,demo:true}); closeModal(); commit(`Factuur afgekeurd. ${sub(x.sid).naam} ziet de reden in het portaal (en krijgt een mail).`); return; }
+  if(a==='piv-ok'&&x){ const p=proj(x.pid); if(!p) return toast('Kies eerst bij welk project deze factuur hoort.','warn'); const opm=(document.getElementById('pv-r')||{}).value||''; const t=fbToets(x); pivLog(x,'beoordeeld',myName(),[opm||'Goedgekeurd',t&&(t.W.length?`wijkt af van ${t.b.nr}: ${t.W.join(', ')}`:`klopt met ${t.b.nr}`)].filter(Boolean).join(', ')); S.inkoop=S.inkoop||[]; const nr=inkNr(sub(x.sid).naam,x.nr); S.inkoop.push({nr,lev:sub(x.sid).naam,pid:x.pid,po:'',datum:x.d,verval:addDays(TODAY,30),bedrag:+x.bedrag,status:'goedgekeurd',soort:'o',ch:'',file:x.file,subInv:x.id}); x.ink=nr;
+    if(p) addActivity(p,`Factuur ${x.nr} van ${sub(x.sid).naam} (${eur(+x.bedrag)}) goedgekeurd door ${myName()} en geboekt op dit project`,'ok'); closeModal(); commit(`Factuur ${esc(x.nr)} is geboekt op ${esc(p.naam)} en staat bij Inkoop om te betalen.`); return; }
+  if(a==='piv-rej'&&x){ const r=((document.getElementById('pv-r')||{}).value||'').trim(); if(!r) return toast('Geef een reden op; de partner ziet die in het portaal.','warn'); x.reden=r; pivLog(x,'afgekeurd',myName(),r); S.outbox=S.outbox||[]; S.outbox.unshift({d:TODAY,aan:sub(x.sid).mail,onderwerp:`Factuur ${x.nr} afgekeurd`,demo:true}); closeModal(); commit(`Factuur afgekeurd. ${sub(x.sid).naam} ziet de reden in het portaal (en krijgt een mail).`); return; }
   if(a==='piv-plan'&&x){ const fr=d=>{ let t=d; while(new Date(t).getDay()!==5) t=addDays(t,1); return t; }; const def=fr(addDays(TODAY,3)); modal(`Betaling inplannen · factuur ${esc(x.nr)}`,`<div class="kv"><span>Partner</span><b>${esc(sub(x.sid).naam)}</b><span>Te betalen</span><b>${eur(pivTot(x))}</b><span>Waarvan G-rekening</span><b>${eur(pivG(x))}</b><span>Uiterlijk</span><b>${fmtDY(addDays((x.log.find(l=>l.st==='beoordeeld')||{d:TODAY}).d,30))}</b></div><div class="f"><label for="pv-dt">Betaaldatum (betaalrun)</label><input class="in" type="date" id="pv-dt" value="${def}"></div><small class="muted">De betaling zelf doe je in de bank; hier leg je de betaaldatum vast.</small>`,`<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="piv-plango" data-id="${x.id}">${ic('cal')}Inplannen</button>`); return; }
   if(a==='piv-plango'&&x){ x.betaalOp=document.getElementById('pv-dt').value||TODAY; pivLog(x,'ingepland','Administratie','Betaalrun '+fmtD(x.betaalOp)); closeModal(); commit(`Betaling ingepland op ${fmtDY(x.betaalOp)}. De partner ziet dit in het portaal.`); return; }
   if(a==='piv-paid'&&x){ x.betaaldOp=TODAY; pivLog(x,'betaald','Administratie',`${eur(pivTot(x)-pivG(x))} + ${eur(pivG(x))} G-rekening`); const ik=(S.inkoop||[]).find(i=>i.subInv===x.id); if(ik) ik.status='betaald'; commit(`Factuur ${x.nr} als betaald vastgelegd. ${sub(x.sid).naam} ziet dit in het portaal.`); return; }
@@ -9448,33 +9389,71 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
     (S.ibxDone=S.ibxDone||[]).push(rec); if(S.ibxDone.length>200) S.ibxDone.shift(); closeModal(); commit(how==='voltooid'?'Gemarkeerd als voltooid':'Verwijderd uit je inbox · terugzetten kan onder Afgehandeld'); return; }
   if(a==='ibx-undo'){ const n=+el.dataset.n; const r=(S.ibxDone||[])[n]; if(!r) return; S.ibxDone.splice(n,1); if(r.aqObj) (S.autoQueue=S.autoQueue||[]).push(r.aqObj); if(r.ntObj) (S.notifs=S.notifs||[]).unshift(r.ntObj); if(!S.ibxDone.length) UI.ibxF='todo'; commit('Teruggezet in je inbox'); return; } },true);
 
-/* ---------- Ronde 39l · Projectoverzicht: bord (kanban) en filter op soort ---------- */
-/* (klein werk: demodata van het prototype, staat in database/os/demo.json) */
-const POV_R=[['alle','Alles'],['volledig','Projecten'],['zakelijk','Zakelijk'],['partner','Partnerfunnel'],['raam','Raamovereenkomst'],['kort','Klein werk']];
+/* ---------- Projectoverzicht: alle projecten op één scherm (28 dec 2026) ----------
+   Dossiers (elk project met zijn fase, plus het archief) en Projectoverzicht (alleen werk na akkoord, met uren, kosten en marge)
+   waren twee schermen op dezelfde projecten. Nu is er één scherm op /projecten met de fases als filter; /projectoverzicht verwijst door.
+   Werk in opdracht krijgt een kaart met planning, uren en geld, een aanvraag of offerte een lichtere. Kaarten en bord openen het dossier,
+   "In één oogopslag" opent het overzicht van dat project (/pov-…). */
+const POV_R=[['alle','Alles'],['volledig','Projecten'],['zakelijk','Zakelijk'],['partner','Partnerfunnel'],['raam','Raamovereenkomst'],['kort','Klein werk'],['klus','Klussen']];
+const POV_F=[['alle','Alle',[0,1,2,3,4,5,6,7,8]],['sales','Aanvraag en offerte',[0,1,2,3]],['voorb','Voorbereiding',[4,5]],['uitv','Uitvoering',[6]],['afgerond','Oplevering en nazorg',[7,8]],['archief','Archief',[]]];
 try{ UI.povV=localStorage.getItem('renovion-os-povv')||UI.povV||'kaart'; UI.povR=localStorage.getItem('renovion-os-povr')||UI.povR||'alle'; }catch(e){ UI.povV=UI.povV||'kaart'; UI.povR=UI.povR||'alle'; }
-const povAct=()=>S.projects.filter(p=>!p.lost&&!p.closed);
+const povWeg=p=>!!(p.lost||p.closed), povOpdr=p=>!povWeg(p)&&p.phase>=4;
+const povIn=(p,f)=>f==='archief'?povWeg(p):!povWeg(p)&&(POV_F.find(x=>x[0]===f)||POV_F[0])[2].includes(p.phase);
 const povVal=p=>{ try{ return p.kleinWerk||projectValue(p)||(p.begroting?calcB(p.begroting).totalExcl:0)||0; }catch(e){ return p.kleinWerk||0; } };
 function povStSafe(p){ try{ if(p.phase<3&&!p.begroting) return null; const d=povData(p); return povSt(d); }catch(e){ return null; } }
-const POV_LOPEND=5; /* alleen na akkoord: voorbereiding/planning, uitvoering, oplevering, nazorg */
-function povBoard(){ const r=UI.povR; const L=povAct().filter(p=>p.phase>=POV_LOPEND&&(r==='alle'||pRoute(p)===r));
-  const cols=(r==='alle'?PHASES.map((l,i)=>i):ROUTES[r].ph).filter(i=>i>=POV_LOPEND); const lbl=i=>r==='alle'?PHASES[i]:((ROUTES[r].lbl&&ROUTES[r].lbl[i])||PHASES[i]);
-  const RL={volledig:'Project',zakelijk:'Zakelijk',partner:'Partner',raam:'Raam',kort:'Klein werk'};
-  return `<div class="pvb">${cols.map(i=>{ const C=L.filter(p=>p.phase===i||(!cols.includes(p.phase)&&cols.filter(c=>c<p.phase).pop()===i)).sort((a,b)=>{ const sa=povStSafe(a), sb=povStSafe(b); const o={bad:0,warn:1,ok:2}; return (o[(sa||[])[0]]??3)-(o[(sb||[])[0]]??3); }); const v=C.reduce((a,p)=>a+povVal(p),0);
+const povUrl=p=>'/project-'+p.id.toLowerCase();
+function povKop(p,pil){ const c=client(p.clientId)||{}; return `<div class="pv-top"><span class="pv-av" style="background:${POV_COL[Math.max(0,S.projects.indexOf(p))%POV_COL.length]}">${esc((p.naam||'?').trim()[0]||'?')}</span><div class="pv-nm"><b><a href="${povUrl(p)}">${esc(p.naam)}</a></b><small>${p.id} · ${esc([c.naam,p.plaats].filter(x=>x&&x!=='—').join(' · '))}</small><span class="po-pil">${phasePill(p)}${pil||''}</span></div></div>`; }
+const povRij=(l,v)=>v?`<div class="po-rij"><span>${l}</span><b>${v}</b></div>`:'';
+function povContact(p){ const lc=povComm(p)[0]; return lc?`${geleden(lc.d)}, ${esc(lc.k.toLowerCase())}`:'nog geen'; }
+/* werk in opdracht: planning, uren en geld */
+function povKaart(p){ const d=povData(p), st=povSt(d);
+  return `<div class="card pcard po-kaart" data-go="project-${p.id.toLowerCase()}">${povKop(p,`<span class="pill ${st[0]}">${st[1]}</span>`)}
+    <div class="pv-next"><span>Volgende stap:</span> ${esc(povNext(p))}</div>
+    <div class="pv-sec"><span class="pv-lbl">Planning</span><div class="pv-row"><b>${d.prog}% klaar</b><small>gepland ${d.plan}%${p.eind?` · oplevering ${fmtD(p.eind)}`:''}</small></div>${povBar(d.prog,100,d.prog+5<d.plan?'warn':'')}</div>
+    <div class="pv-sec"><span class="pv-lbl">Uren</span><div class="pv-row"><b>${NUM.format(d.uW)} / ${d.uB?NUM.format(d.uB):'—'} u</b><small>${d.uB?pct(d.uW/d.uB*100,0)+' gebruikt':'geen begrote uren'}</small></div>${d.uB?povBar(d.uW,d.uB,d.uW/d.uB*100>d.prog+10?'bad':''):''}</div>
+    <div class="pv-sec pv-money po-geld"><div><span class="pv-lbl">Opdracht</span><b>${d.omzet?eur0(d.omzet):'—'}</b></div><div><span class="pv-lbl">Budget</span><b>${d.budget?eur0(d.budget):'—'}</b></div><div><span class="pv-lbl">Uitgaven</span><b>${eur0(d.uitW)}</b></div><div><span class="pv-lbl">Marge verw.</span><b class="${!d.omzet?'':d.margeV<12?'dn':d.margeV<17?'wn':'up'}">${d.omzet?pct(d.margeV,1):'—'}</b></div></div>
+    <div class="pv-sec">${povRij('Planning, budget, kwaliteit, klant',lightsMini(p))}${povRij('Soort werk',esc(p.type||''))}${povRij('Projectleider',esc(empName(p.leider)))}${povRij('Laatste contact',povContact(p))}</div>
+    <div class="pv-acts"><button class="btn sm" data-act="pv-meekijk" data-pid="${p.id}">${ic('eye')}Meekijken</button><button class="btn sm" data-act="pv-taak" data-pid="${p.id}">${ic('plus')}Taak</button><a class="btn sm" href="/pov-${p.id.toLowerCase()}">In één oogopslag</a><a class="btn sm pri" href="${povUrl(p)}">Dossier openen</a></div></div>`; }
+/* aanvraag tot en met offerte: nog geen uitvoering, wel de offerte en de begroting */
+function povKaartSales(p){ const v=povVal(p), k=p.begroting?calcB(p.begroting):null; const oT=pStand(p).offT; const m=k&&v&&Math.abs(v-k.direct)>=1?(v-k.direct)/v*100:null; /* vaste prijzen (raamovereenkomst) kennen geen aparte kosten */
+  return `<div class="card pcard po-kaart" data-go="project-${p.id.toLowerCase()}">${povKop(p)}
+    <div class="pv-next"><span>Volgende stap:</span> ${esc(povNext(p))}</div>
+    <div class="pv-sec"><span class="pv-lbl">${p.offerte?'Offertewaarde':'Geschatte waarde'}</span><div class="pv-row"><b>${v?eur0(v):'—'}</b><small>${esc(oT)}</small></div></div>
+    ${k?`<div class="pv-sec pv-money po-geld"><div><span class="pv-lbl">Begrote kosten</span><b>${eur0(k.direct)}</b></div><div><span class="pv-lbl">Marge begroot</span><b class="${m==null?'':m<12?'dn':m<17?'wn':'up'}">${m==null?'—':pct(m,1)}</b></div></div>`:''}
+    <div class="pv-sec">${povRij('Soort werk',esc(p.type||''))}${povRij('Projectleider',esc(empName(p.leider)))}${povRij('Laatste contact',povContact(p))}</div>
+    <div class="pv-acts"><button class="btn sm" data-act="pv-taak" data-pid="${p.id}">${ic('plus')}Taak</button><a class="btn sm pri" href="${povUrl(p)}">Dossier openen</a></div></div>`; }
+function povKaartArchief(p){ const v=povVal(p);
+  return `<div class="card pcard po-kaart" data-go="project-${p.id.toLowerCase()}">${povKop(p,p.lost?'<span class="pill bad">Verloren</span>':'<span class="pill mut">Afgesloten</span>')}
+    <div class="pv-sec">${povRij('Waarde',v?eur0(v):'')}${povRij('Soort werk',esc(p.type||''))}${p.lost?povRij('Reden',esc(p.lost.reden||''))+povRij('Verloren op',p.lost.d?fmtD(p.lost.d):''):povRij('Afgesloten op',typeof p.closed==='string'?fmtD(p.closed):'')}</div>
+    <div class="pv-acts"><a class="btn sm pri" href="${povUrl(p)}">Dossier openen</a></div></div>`; }
+/* lijsten onder elkaar: lopend werk eerst, dan wat nog opdracht moet worden, dan wat klaar is. Eén lijst krijgt geen kopje */
+function povLijsten(L){ const G=[['Lopend','',L.filter(p=>p.phase>=4&&!pKlaar(p)),povKaart],['Aanvraag en offerte','Nog geen opdracht.',L.filter(p=>p.phase<4&&!pKlaar(p)),povKaartSales],['Klaar','Voor 100% uitgevoerd. Na afsluiten staat het dossier in het archief.',L.filter(pKlaar),povKaart]].filter(g=>g[2].length);
+  return G.map(([t,s,X,kaart],i)=>`${G.length>1?`<div class="sec-h lijst-h${i?' sec':''}"><h2>${t} <span class="pill mut">${X.length}</span></h2>${s?`<p>${s}</p>`:''}</div>`:''}<div class="pv-grid">${X.map(kaart).join('')}</div>`).join(''); }
+/* het bord toont alleen fases waar iets in staat */
+function povBoard(L,r){ const lbl=i=>r==='alle'?PHASES[i]:((ROUTES[r]&&ROUTES[r].lbl&&ROUTES[r].lbl[i])||PHASES[i]);
+  const RL={volledig:'Project',zakelijk:'Zakelijk',partner:'Partner',raam:'Raam',kort:'Klein werk',klus:'Klus'}; const o={bad:0,warn:1,ok:2};
+  return `<div class="pvb">${PHASES.map((_,i)=>i).filter(i=>L.some(p=>p.phase===i)).map(i=>{ const C=L.filter(p=>p.phase===i).map(p=>({p,st:povStSafe(p)})).sort((a,b)=>(o[(a.st||[])[0]]??3)-(o[(b.st||[])[0]]??3)); const v=C.reduce((a,x)=>a+povVal(x.p),0);
     return `<div class="pvb-col"><div class="pvb-h"><b>${esc(lbl(i))}</b><span class="pill mut">${C.length}</span><small>${v?eur0(v):''}</small></div>
-    ${C.map(p=>{ const st=povStSafe(p); const c=client(p.clientId)||{}; const d=p.stapSinds?dagen(p.stapSinds,TODAY):null;
-      return `<a class="pvb-c ${st?'st-'+st[0]:''}" href="/pov-${p.id.toLowerCase()}"><span class="pvb-t"><b>${esc(p.naam)}</b>${r==='alle'?`<span class="pvb-r r-${pRoute(p)}">${RL[pRoute(p)]||''}</span>`:''}</span><small>${esc(c.naam||'')}${p.plaats?' · '+esc(p.plaats):''}</small>
+    ${C.map(({p,st})=>{ const c=client(p.clientId)||{}; const d=p.stapSinds?dagen(p.stapSinds,TODAY):null;
+      return `<a class="pvb-c ${st?'st-'+st[0]:''}" href="${povUrl(p)}"><span class="pvb-t"><b>${esc(p.naam)}</b>${r==='alle'?`<span class="pvb-r r-${pRoute(p)}">${RL[pRoute(p)]||''}</span>`:''}</span><small>${esc([c.naam,p.plaats].filter(x=>x&&x!=='—').join(' · '))}</small>
         ${p.phase>=5?`<span class="pvb-p"><i style="width:${Math.min(100,p.progress||0)}%"></i></span>`:''}
-        <span class="pvb-m">${avatar(empName(p.leider),'sm')}<span>${povVal(p)?eur0(povVal(p)):'—'}</span>${p.phase>=5&&p.eind?`<span>${ic('cal')}${fmtD(p.eind)}</span>`:d!=null?`<span>${d===0?'vandaag':d+' d'}</span>`:''}${st?`<span class="pill ${st[0]}">${st[1]}</span>`:''}</span></a>`; }).join('')||'<div class="pvb-e">Leeg</div>'}</div>`; }).join('')}</div>`; }
-{ const _v=vProjectoverzicht; vProjectoverzicht=function(){ const r=UI.povR||'alle', bord=UI.povV==='bord'; const all=S.projects; let h;
-  try{ S.projects=all.filter(p=>p.phase>=POV_LOPEND&&(r==='alle'||pRoute(p)===r)); if(bord){ const f=UI.povF; UI.povF='alle'; h=_v(); UI.povF=f; } else h=_v(); } finally { S.projects=all; }
-  const A=povAct().filter(p=>p.phase>=POV_LOPEND); const n=k=>k==='alle'?A.length:A.filter(p=>pRoute(p)===k).length;
-  const bar=`<div class="pvt"><div class="chips pvt-r">${POV_R.map(([k,l])=>`<button class="${r===k?'on':''}" data-act="pvt-r" data-v="${k}">${l}<span>${n(k)}</span></button>`).join('')}</div><div class="seg pvt-v"><button class="${bord?'':'on'}" data-act="pvt-v" data-v="kaart">${ic('listi')}Kaarten</button><button class="${bord?'on':''}" data-act="pvt-v" data-v="bord">${ic('kanban')}Bord</button></div></div>`;
-  h=h.replace(/<div class="seg">(?=<button class="[^"]*" data-act="pv-f")/,bar+'<div class="seg pvt-f">');
-  if(bord){ const i=h.indexOf('<div class="seg pvt-f">'); const j=h.indexOf('<div class="pv-grid">'); const k=h.lastIndexOf('</div></div>');
-    if(i>-1&&j>i){ h=h.slice(0,i)+`<p class="muted pvb-note">Alleen lopende projecten: alles na akkoord. Aanvragen, offertes en de partnerfunnel tot akkoord vind je onder Verkoop.</p>`+povBoard()+'</div>'; }
-    const L=A.filter(p=>r==='alle'||pRoute(p)===r); const sts=L.map(povStSafe); const c=k=>sts.filter(s=>s&&s[0]===k).length;
-    h=h.replace(/<div class="pv-sum">[\s\S]*?<\/div><\/div>(?=\s*<div class="pvt">)/,`<div class="pv-sum"><div class="card kpi dark"><span class="lbl">Lopend${r==='alle'?'':' · '+esc(POV_R.find(x=>x[0]===r)[1])}</span><span class="v num">${L.length}</span><span class="s">${eur0(L.reduce((a,p)=>a+povVal(p),0))} opdrachtwaarde</span></div><div class="card kpi"><span class="lbl">Voorbereiding</span><span class="v num">${L.filter(p=>p.phase===5).length}</span><span class="s">akkoord, nog niet gestart</span></div><div class="card kpi"><span class="lbl">In uitvoering</span><span class="v num">${L.filter(p=>p.phase===6).length}</span><span class="s">${L.filter(p=>p.phase>=7).length} in oplevering of nazorg</span></div><div class="card kpi"><span class="lbl">Aandacht</span><span class="v num" style="color:var(--warn)">${c('warn')}</span></div><div class="card kpi"><span class="lbl">Actie nodig</span><span class="v num dn">${c('bad')}</span></div></div>`); }
-  return h; }; R2_ROUTES.projectoverzicht=vProjectoverzicht; }
+        <span class="pvb-m">${avatar(empName(p.leider),'sm')}<span>${povVal(p)?eur0(povVal(p)):'—'}</span>${p.phase>=5&&p.eind?`<span>${ic('cal')}${fmtD(p.eind)}</span>`:d!=null?`<span>${d===0?'vandaag':d+' d'}</span>`:''}${st?`<span class="pill ${st[0]}">${st[1]}</span>`:''}</span></a>`; }).join('')}</div>`; }).join('')}</div>`; }
+/* tellers bovenaan: bij aanvragen per fase, anders over het werk in opdracht */
+function povKpis(f,L){ const K=(l,v,s,cls)=>`<div class="card kpi${cls==='dark'?' dark':''}"><span class="lbl">${l}</span><span class="v num ${cls&&cls!=='dark'?cls:''}">${v}</span>${s?`<span class="s">${s}</span>`:''}</div>`; const som=X=>X.reduce((a,p)=>a+povVal(p),0);
+  if(f==='archief') return '';
+  if(f==='sales') return `<div class="pv-sum">${K('Samen',L.length,eur0(som(L))+' waarde','dark')}${[0,1,2,3].map(i=>{ const X=L.filter(p=>p.phase===i); return K(PHASES[i],X.length,som(X)?eur0(som(X)):''); }).join('')}</div>`;
+  const W=L.filter(povOpdr), D=W.map(povData), n=k=>D.filter(d=>d.wst===k).length, kl=W.filter(pKlaar).length; const oz=D.reduce((s,d)=>s+d.omzet,0);
+  return `<div class="pv-sum">${K('In opdracht',W.length,`${eur0(oz)}${kl?` · ${kl} klaar`:''}`,'dark')}${K('Op schema',n('g'),'','up')}${K('Aandacht',n('o'),'','wn')}${K('Actie nodig',n('r'),'','dn')}${K('Verwachte marge',oz?pct(D.reduce((s,d)=>s+d.omzet-d.verw,0)/oz*100,1):'—','')}</div>`; }
+function vProjecten(){ const f=POV_F.some(x=>x[0]===UI.projFilter)?UI.projFilter:'alle'; const soorten=POV_R.filter(([k])=>k==='alle'||S.projects.some(p=>pRoute(p)===k)); const r=soorten.some(x=>x[0]===UI.povR)?UI.povR:'alle';
+  const isR=(p,k)=>k==='alle'||pRoute(p)===k; const L=S.projects.filter(p=>povIn(p,f)&&isR(p,r)); const bord=UI.povV==='bord'&&f!=='archief';
+  const leeg=`<div class="card"><div class="empty">${ic('folder')}${S.projects.length?(f==='archief'?'Er staat nog niets in het archief.':'Geen projecten in deze weergave.'):'Er zijn nog geen projecten. Begin met een aanvraag, een klus of een nieuw project.'}</div></div>`;
+  return `<div class="page"><div class="ph"><div><h1>Project<em>overzicht</em></h1><p>Alle projecten op één plek, van aanvraag tot nazorg. Is iemand al klant, start dan met Nieuw project; staat de opdracht al vast, dan met Klus aanmelden.</p></div>
+    <div class="acts">${allowed(curRol(),'portfolio')?`<a class="btn" id="pfbtn" href="/portfolio">${ic('chart')}Portfolio met stoplichten</a>`:''}<button class="btn" data-act="newlead">${ic('plus')}Nieuwe aanvraag</button><button class="btn" data-act="ka-new">${ic('wrench')}Klus aanmelden</button><button class="btn pri" data-act="pn-new">${ic('plus')}Nieuw project</button></div></div>
+  <div class="tabs">${POV_F.map(([k,l])=>`<button class="tab ${f===k?'on':''}" data-act="projf" data-f="${k}">${l} <span class="pill mut">${S.projects.filter(p=>povIn(p,k)&&isR(p,r)).length}</span></button>`).join('')}</div>
+  <div class="pvt">${soorten.length>2?`<div class="chips pvt-r">${soorten.map(([k,l])=>`<button class="${r===k?'on':''}" data-act="pvt-r" data-v="${k}">${l}<span>${S.projects.filter(p=>povIn(p,f)&&isR(p,k)).length}</span></button>`).join('')}</div>`:'<span></span>'}${f==='archief'?'':`<div class="seg pvt-v"><button class="${bord?'':'on'}" data-act="pvt-v" data-v="kaart">${ic('listi')}Kaarten</button><button class="${bord?'on':''}" data-act="pvt-v" data-v="bord">${ic('kanban')}Bord</button></div>`}</div>
+  ${L.length?povKpis(f,L):''}
+  ${f==='archief'&&L.length?`<div class="alert info" style="margin-bottom:12px">${ic('folder')}<div class="grow">Verloren en afgesloten dossiers. Een verloren lead kun je heropenen vanuit het dossier.</div></div>`:''}
+  ${!L.length?leeg:f==='archief'?`<div class="pv-grid">${L.map(povKaartArchief).join('')}</div>`:bord?povBoard(L,r):povLijsten(L)}</div>`; }
 document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act="pvt-r"],[data-act="pvt-v"]'); if(!el) return; e.stopImmediatePropagation(); e.preventDefault();
   if(el.dataset.act==='pvt-r'){ UI.povR=el.dataset.v; try{ localStorage.setItem('renovion-os-povr',UI.povR); }catch(_){} } else { UI.povV=el.dataset.v; try{ localStorage.setItem('renovion-os-povv',UI.povV); }catch(_){} } render(); },true);
 
@@ -9931,7 +9910,7 @@ ROUTES.klus={l:'Klus (opdracht gegeven)',s:'Opdracht is al gegeven: voorbereidin
 
 /* Gegevens bijwerken naar ronde 35-39 (alleen kantoor, zoals osNormalize):
    - facturen die partners in de app al indienden (partnerFact) worden facturen in de route van het prototype (subInv) */
-function r39Normalize(){ S.subInv=S.subInv||[];
+function r39Normalize(){ S.subInv=S.subInv||[]; S.fbons=S.fbons||[];
   for(const x of S.partnerFact||[]){ if(x.subInv||S.subInv.some(y=>y.id===x.id)) continue; const w=(S.werkbonnen||[]).find(y=>x.ref&&String(x.ref).startsWith(y.nr)); const r=(S.rfqs||[]).find(y=>x.ref&&String(x.ref).startsWith(y.orderNr||y.id));
     const st={ingediend:'ingediend',goedgekeurd:'beoordeeld',betaald:'betaald',afgekeurd:'afgekeurd'}[x.status]; if(!st) { x.subInv='-'; continue; }
     const ink=(S.inkoop||[]).find(i=>i.partnerFact===x.id); const log=[{st:'ingediend',d:x.d||x.datum||TODAY,door:(sub(x.sub)||{}).contact||'Partner',txt:'Ingediend via partnerportaal'}];
@@ -10060,7 +10039,7 @@ vPartner=function(){ const mine=ME_ROL==='Onderaannemer', s=ppCur();
   if(UI.ppTab==='bedrijf') UI.ppTab='gegevens';
   const tab=PP2_TABS.some(t=>t[0]===UI.ppTab)?UI.ppTab:'start'; const bl=ppBlokken(s); const [wa,wz]=weekRange(0);
   const openPa=S.rfqs.filter(r=>r.invited.includes(s.id)&&r.status==='uitgezet'&&!r.bids.some(b=>b.sub===s.id)).length; const docsOpen=s.docs.filter(d=>docState(d)!=='ok'&&(!IS_EXTERNAL||(PP_DOC_INFO[d.t]||[0,0,true])[2])).length; const toSign=pdocsOf(s.id).filter(d=>d.status==='aangeboden').length;
-  const cnt={uitnodigingen:openPa,documenten:docsOpen+toSign,klussen:ppBonnen(s).filter(w=>w.status==='uitgegeven'||w.status==='uitvoering').length,facturen:pivOf(s.id).filter(x=>x.st==='afgekeurd').length,vragen:IS_EXTERNAL?0:(ppVraagOpen(s.id)?1:0),gegevens:s.pendingBank&&!IS_EXTERNAL?1:0};
+  const cnt={uitnodigingen:openPa,documenten:docsOpen+toSign,klussen:ppBonnen(s).filter(w=>w.status==='uitgegeven'||w.status==='uitvoering').length,facturen:pivOf(s.id).filter(x=>x.st==='afgekeurd').length+fbOpen(s.id).length,vragen:IS_EXTERNAL?0:(ppVraagOpen(s.id)?1:0),gegevens:s.pendingBank&&!IS_EXTERNAL?1:0};
   const body={start:ppStart2,klussen:ppTabKlussen,uitnodigingen:ppTabPrijs,agenda:ppTabAgenda,facturen:x=>`<div class="piv-wrap">${pivPortal(x)}</div>`,vragen:ppTabVragen,documenten:ppDocs2,gegevens:ppGegevens2,info:ppxInfo}[tab](s);
   const banner=tab!=='documenten'&&toSign?`<div class="alert warn ppd-banner">${ic('sign')}<div class="grow"><b>${toSign} ${toSign===1?'document staat':'documenten staan'} voor je klaar om te ondertekenen.</b> ${pdocsOf(s.id).filter(d=>d.status==='aangeboden').map(d=>esc(d.naam)).join(', ')}.</div><button class="btn sm pri" data-act="px-tab" data-t="documenten">Bekijken en tekenen</button></div>`:'';
   return `<div class="page pp">${ppIntern(s).replace('<button class="btn sm" data-act="sub-open"',`<button class="btn sm" data-act="pvx-open" data-m="preview">${ic('play')}Uitlegvideo</button><button class="btn sm" data-act="sub-open"`)}${ppBand2(s,`<div><span>Keurmerk</span><b>${KEUR[subStatus(s)][0]}</b></div><div><span>Klussen deze week</span><b>${bl.filter(b=>b.end>=wa&&b.start<=wz).length}</b></div><div><span>Prijsaanvragen</span><b>${openPa} open</b></div><div><span>Documenten</span><b>${toSign?toSign+' te tekenen':docsOpen?docsOpen+' actie nodig':'In orde'}</b></div>`)}
@@ -10391,6 +10370,288 @@ document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('#p
     for(const c of S.clients){ if(!S.leadNext[c.id]||clIsOpen(c)||(c.lead&&c.lead.lost)) continue; const ns=ctNextState(c.id); if(ns.s!=='late'&&ns.s!=='today') continue; items.unshift({k:ns.s==='late'?'bad':'or',icon:'phone',t:`Klant opvolgen: ${c.naam}${ns.s==='late'?' (te laat)':''}`,s:`${ns.l}${ns.nx.note?' · '+ns.nx.note:''}`,btn:'Openen',go:klUrl(c)}); }
     return items; }; }
 
+/* =========================================================
+   Facturatiebon (28 december 2026)
+   Een bon van Renovion Groep voor de onderaannemer: dit mag je ons factureren. In een dossier scan je de papieren bon van een
+   opdrachtgever in (Nova leest hem, POST /os/nova/facturatiebon) of vul je hem zelf in; daarna is alles aan te passen, met het
+   briefpapier als voorbeeld ernaast. Voor wie de bon is, vult Nova nooit in: dat doet de medewerker. De onderaannemer krijgt hem in
+   zijn portaal en stuurt zijn factuur erbij (subInv.fbon). De projectleider legt die twee naast elkaar; zijn goedkeuring boekt de
+   factuur als kosten op het project. Er wordt pas iets bewaard bij "Opslaan als concept"; een half ingevulde bon staat er bij het
+   openen weer (UI.fbD).
+     S.fbons {nr, pid, sid, status (concept of verzonden), d, sent, aan:{sid,naam,tav,adres,pc,mail,kvk,btw}, oms, bedrag,
+       regels:[{oms,sub,aantal,eenheid,bedrag}], kv:[{l,v}], totaal, reeds (alleen als iemand ze zelf invulde), vast:{totaal,reeds} (bij versturen), tekst, noot, bronNr, scan:[{naam,url}], door, versie, corr}
+   scan, bronNr en door zijn intern: op het origineel staat wat wij met de opdrachtgever afspraken. De onderaannemer krijgt ze niet
+   (PartnerScope::ownSlip), de klant ziet geen enkele facturatiebon.
+   ========================================================= */
+const fbAll=()=>S.fbons||(S.fbons=[]), fbGet=nr=>nr?fbAll().find(b=>b.nr===nr):null;
+/* wie bonnen maakt: wie factureert (administratie, projectleider, directie) en wie de begroting controleert */
+const fbMag=()=>!IS_EXTERNAL&&(invMag()||ME===bcRevId());
+const fbKan=p=>!!p&&!p.lost&&!p.closed&&fbMag();
+/* een partnerfactuur goedkeuren (en daarmee boeken) doet de projectleider of de directie */
+const pivMag=x=>!IS_EXTERNAL&&(['Superadmin','Directie','Projectleider'].includes(rolBasis(ME_ROL))||ME===bcRevId()||(!!x&&ME===(proj(x.pid)||{}).leider));
+/* wat een onderaannemer kreeg, nieuwste eerst */
+const fbVan=sid=>fbAll().filter(b=>b.sid===sid&&b.status==='verzonden').sort((a,b)=>a.nr<b.nr?1:-1);
+/* de facturen bij een bon: van een partner uit het systeem (subInv), of rechtstreeks geboekt (inkoop) */
+const fbFact=b=>[...(S.subInv||[]).filter(x=>x.fbon===b.nr&&x.st!=='afgekeurd'),...(S.inkoop||[]).filter(x=>x.fbon===b.nr&&x.status!=='afgewezen')];
+const fbOpen=sid=>fbVan(sid).filter(b=>!fbFact(b).length);
+/* bedragen en aantallen zoals mensen ze typen: 1.250,00 / 219,80 / 36.5 */
+function fbNum(v){ let s=String(v==null?'':v).replace(/[€\s]/g,''); if(!s) return null; if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.'); else if(/^-?\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,''); const n=+s; return isFinite(n)?n:null; }
+const fbGeld=n=>n==null||!isFinite(n)?'':r2(n).toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fbAantal=n=>n==null||n===''?'':String(+(+n).toFixed(4)).replace('.',',');
+const fbFoto=b=>!/\.pdf$/i.test(b.naam||'');
+
+/* ---- de bon zelf ---- */
+const fbLeeg=()=>({sid:'',naam:'',tav:'',adres:'',pc:'',mail:'',kvk:'',btw:''});
+const fbAanVan=s=>({...fbLeeg(),sid:s.id,naam:s.naam||'',tav:s.contact&&s.contact!==s.naam?s.contact:'',adres:s.adres||'',pc:[s.postcode,s.plaats].filter(Boolean).join(' '),mail:s.mail||'',kvk:s.kvk||'',btw:s.btw||''});
+const fbNaam=b=>(b.aan||{}).naam||'nog niet ingevuld';
+/* eerdere bonnen aan dezelfde onderaannemer op dit project */
+function fbReeds(b){ const k=x=>x.sid||String((x.aan||{}).naam||'').trim().toLowerCase(), w=k(b); return w?r2(fbAll().filter(x=>x.nr!==b.nr&&x.pid===b.pid&&x.status==='verzonden'&&k(x)===w&&(!b.nr||x.nr<b.nr)).reduce((s,x)=>s+(+x.bedrag||0),0)):0; }
+function fbCijfers(b){ const nu=+b.bedrag||0, v=b.status==='verzonden'&&b.vast||{}, reeds=b.reeds!=null?+b.reeds:v.reeds!=null?v.reeds:fbReeds(b), totaal=b.totaal!=null?+b.totaal:v.totaal!=null?v.totaal:r2(reeds+nu); return {nu,reeds,totaal,nog:r2(totaal-reeds-nu)}; }
+/* de standaardtekst op de bon; met een account in het portaal stuurt de onderaannemer zijn factuur daar in */
+function fbTekst(aan){ const m=hsO().mail; return `Dit is de facturatiebon voor het werk dat je hebt uitgevoerd. Stuur hem mee met je factuur en zet het facturatiebonnummer en het werknummer op je factuur.\n${aan&&aan.sid?`Je factuur stuur je in via het partnerportaal, onder Facturen. De facturatiebon hoort er dan vanzelf bij.${m?` Mailen kan ook: je factuur en de facturatiebon samen in één pdf naar ${m}.`:''}`:`Mail je factuur en deze facturatiebon samen in één pdf${m?` naar ${m}`:''}.`}\nFacturen zonder facturatiebon nemen we niet in behandeling.`; }
+function docFbon(b){ const o=hsO(), a=b.aan||fbLeeg(), c=fbCijfers(b), vorige=(b.corr||[]).slice(-1)[0], R=b.regels||[], kv=(b.kv||[]).filter(k=>k.v);
+  const rij=(l,v,k)=>`<div${k?' class="nu"':''}><dt>${l}</dt><dd>${eur(v)}</dd></div>`;
+  return HS.doc(o,{dicht:kv.length+R.length>4,aan:{naam:a.naam,mist:'Nog invullen voor wie',regels:[a.tav&&'T.a.v. '+a.tav,a.adres,a.pc],mail:a.mail},titel:'Facturatiebon',label:b.status==='verzonden'?'':'Concept',
+    meta:[['Facturatiebonnummer',esc(b.nr)],['Datum',esc(hsD(b.d))],['Betreft',esc(b.oms)]],kv:kv.map(k=>[esc(k.l),esc(k.v)]),
+    body:`<div class="hs-tx hs-fbt">${String(b.tekst||fbTekst(a)).split('\n').map(x=>x.trim()).filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join('')}</div>`
+      +HS.tabel({regels:R.map(r=>({t:r.oms,sub:r.sub,n:r.aantal?[fbAantal(r.aantal),r.eenheid].filter(Boolean).join(' '):'',p:r.aantal?eur(r.bedrag/r.aantal):'',bedrag:eur(r.bedrag)})),totaal:['Totaal excl. btw',eur(c.nu)]})
+      +`<dl class="hs-fbs">${rij('Totale opdracht',c.totaal)}${rij('Reeds gefactureerd',c.reeds)}${rij('Nu te factureren',c.nu,1)}${rij('Nog te factureren',c.nog)}</dl>`
+      +(b.noot?`<div class="hs-tx hs-fbt"><h3>Opmerkingen</h3><p>${esc(b.noot).replace(/\n/g,'<br>')}</p></div>`:''),
+    noot:[b.versie>1&&vorige?`Gecorrigeerde facturatiebon (versie ${b.versie}). Deze vervangt ${esc(b.nr)} van ${esc(hsD(vorige.was.d))}.`:'','Op onze overeenkomsten zijn onze algemene voorwaarden van toepassing.'].filter(Boolean).join('<br>'),
+    voet:[a.kvk||a.btw?`${a.naam}: ${[a.kvk&&'KvK '+a.kvk,a.btw&&'Btw '+a.btw].filter(Boolean).join(' | ')}`:'']}); }
+/* waar staat de bon: [kleur, tekst, factuur die nog beoordeeld moet worden] */
+function fbSt(b){ if(b.status!=='verzonden') return ['mut','Concept']; const F=fbFact(b); if(!F.length) return (S.subInv||[]).some(x=>x.fbon===b.nr)?['warn','Factuur afgekeurd']:['blue','Wacht op factuur'];
+  const t=F.find(x=>x.st==='ingediend'); if(t) return ['warn','Factuur te beoordelen',t]; return F.every(x=>x.st==='betaald'||x.status==='betaald')?['ok','Betaald']:['ok','Geboekt, te betalen']; }
+const fbPill=b=>{ const s=fbSt(b); return `<span class="pill ${s[0]}">${s[1]}</span>`; };
+
+/* ---- factuur tegenover bon ---- */
+function fbToets(x,b){ b=b||fbGet(x.fbon); if(!b) return null; const al=fbFact(b).filter(y=>y!==x&&!(x.id&&y.id===x.id)).reduce((s,y)=>s+(+y.bedrag||0),0), d=r2(al+(+x.bedrag||0)-(+b.bedrag||0)), W=[];
+  if(Math.abs(d)>.004) W.push(`${eur(Math.abs(d))} ${d>0?'meer':'minder'} dan op onze bon`); if(x.sid&&b.sid&&b.sid!==x.sid) W.push('de bon is voor een ander bedrijf'); if(x.pid&&b.pid!==x.pid) W.push('de bon hoort bij een ander project'); return {b,d,al,W}; }
+function fbToetsRij(x){ const t=fbToets(x); if(t) return `<div class="check-row">${ic(t.W.length?'alert':'check')}<div class="grow"><b>${t.W.length?`Wijkt af van facturatiebon ${esc(t.b.nr)}`:`Klopt met facturatiebon ${esc(t.b.nr)}`}</b><small>Onze bon ${eur(t.b.bedrag)}${t.al?` · eerder bij deze bon gefactureerd ${eur(t.al)}`:''} · deze factuur ${eur(+x.bedrag)}${t.W.length?` · <span class="dn">${t.W.join(', ')}</span>`:''}</small></div><button class="btn xs" data-act="fb-naast" data-id="${esc(x.id)}">${ic('eye')}Naast elkaar</button></div>`;
+  return fbVan(x.sid).length?`<div class="check-row">${ic('alert')}<div class="grow"><b>Geen facturatiebon bij deze factuur</b><small>${x.st==='ingediend'?'Kies hieronder bij welke bon hij hoort, of keur hem af.':'De factuur is niet aan een bon gekoppeld.'}</small></div></div>`:''; }
+function fbKeuze(x){ const L=fbVan(x.sid).filter(b=>b.nr===x.fbon||!fbFact(b).length); if(!L.length) return ''; return `<div class="f"><label for="pv-fb">Facturatiebon</label><select class="in" id="pv-fb" data-id="${esc(x.id)}"><option value="">Geen facturatiebon</option>${L.map(b=>`<option value="${esc(b.nr)}" ${b.nr===x.fbon?'selected':''}>${esc(b.nr)} · ${eur(b.bedrag)} · ${esc((proj(b.pid)||{}).naam||b.pid)}</option>`).join('')}</select></div>`; }
+document.addEventListener('change',e=>{ const t=e.target; if(t.id!=='pv-fb') return; const x=(S.subInv||[]).find(y=>y.id===t.dataset.id), b=fbGet(t.value); if(!x||x.st!=='ingediend') return; const r=(document.getElementById('pv-r')||{}).value||'';
+  if(b){ x.fbon=b.nr; if(!x.pid) x.pid=b.pid; } else delete x.fbon; commit(b?`Factuur ${esc(x.nr)} hoort nu bij facturatiebon ${esc(b.nr)}`:'Factuur losgemaakt van de facturatiebon'); pivReview(x); const i=document.getElementById('pv-r'); if(i) i.value=r; });
+/* links onze bon, rechts de factuur die binnenkwam */
+function mFbNaast(x){ const b=fbGet(x.fbon); if(!b) return; const u=pivUrl(x), t=fbToets(x), foto=x.file&&fbFoto(x.file);
+  modal(`Facturatiebon <em>en factuur</em>`,`<div class="alert ${t.W.length?'warn':'info'}">${ic(t.W.length?'alert':'check')}<div class="grow">${t.W.length?`<b>${cap(t.W.join(', '))}.</b>`:'<b>Het bedrag klopt met onze bon.</b>'} Vergelijk ook de regels, het bonnummer en het werknummer.</div></div>
+    <div class="fb-naast"><section><h4>Onze bon · ${eur(b.bedrag)}</h4><div class="hs-wrap">${docFbon(b)}</div></section><section><h4>Factuur ${esc(x.nr)} van ${esc((sub(x.sid)||{}).naam||'')} · ${eur(+x.bedrag)}</h4>${u?`${foto?`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Factuur ${esc(x.nr)}"></a>`:`<iframe src="${esc(u)}#toolbar=0&navpanes=0" title="Factuur ${esc(x.nr)}"></iframe>`}<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener">${ic('file')}In een nieuw tabblad openen</a>`:'<div class="empty">Er zit geen bestand bij deze factuur.</div>'}</section></div>`,
+    x.st==='ingediend'&&pivMag(x)?`<button class="btn pri" data-act="piv-review" data-id="${esc(x.id)}">Terug naar beoordelen</button>`:`<button class="btn pri" data-act="mclose">Sluiten</button>`,true); document.querySelector('#layer .modal').classList.add('hs-modal'); }
+{ const _d=pivDetail; pivDetail=function(x){ return _d(x).replace('<div class="piv-check"><span class="lbl">Controle</span>',m=>m+fbToetsRij(x)); }; }
+{ const _k=pivProjKeuze; pivProjKeuze=function(x){ return fbKeuze(x)+_k(x); }; }
+{ const _r=pivRow; pivRow=function(x,ctx){ let h=_r(x,ctx); const t=fbToets(x); if(t) h=h.replace('</small></div>',` · bon ${esc(t.b.nr)}${t.W.length?` <span class="dn">(${t.W.join(', ')})</span>`:' klopt'}</small></div>`);
+    return pivMag(x)?h:h.replace(/<button class="btn xs pri" data-act="piv-review"[\s\S]*?<\/button>/,''); }; }
+window.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act="piv-ok"],[data-act="piv-rej"],[data-act="piv-review"]'); if(!el) return; const x=(S.subInv||[]).find(y=>y.id===el.dataset.id); if(!x||pivMag(x)) return; e.preventDefault(); e.stopImmediatePropagation(); toast('Een factuur van een onderaannemer keurt de projectleider of de directie goed.','warn'); },true);
+
+/* ---- formulier ---- */
+function fbNieuw(pid){ return {pid,nr:null,files:[],st:'form',D:null,res:null}; }
+const fbStdKv=p=>[{l:'Contactpersoon',v:p.leider?[empName(p.leider),(emp(p.leider)||{}).tel].filter(Boolean).join(', '):''},{l:'Werknummer',v:[p.id,p.naam].filter(Boolean).join(', ')},{l:'Werkadres',v:[p.adres,p.plaats].filter(Boolean).join(', ')}];
+/* wat Nova van de bon las; voor wie blijft leeg */
+function fbUit(F,r){ const p=proj(F.pid), kv=fbStdKv(p); if(r.werkadres) kv[2].v=r.werkadres; for(const k of r.kenmerken||[]) kv.push({l:/^werk(nummer|nr\.?)$/i.test(k.label)?'Werknummer opdrachtgever':k.label,v:k.waarde});
+  const R=(r.regels||[]).length?r.regels:[{omschrijving:r.betreft||'',aantal:null,eenheid:'',bedrag:r.totaal_excl||0}], nu=r2(R.reduce((s,x)=>s+(+x.bedrag||0),0)), reeds=+r.reeds_gefactureerd||0;
+  return {aan:fbLeeg(),oms:cap(r.betreft||''),datum:TODAY,kv,bronNr:r.bonnummer||'',tekst:'',noot:r.opmerkingen||'',reden:'',
+    /* alleen overnemen als er al iets gefactureerd was of nog iets volgt; anders loopt de optelling vanzelf mee */
+    totaal:r.totale_opdracht&&Math.abs(r.totale_opdracht-reeds-nu)>.004?fbGeld(r.totale_opdracht):'',reeds:reeds?fbGeld(reeds):'',
+    regels:R.map(x=>({t:cap(x.omschrijving||''),n:fbAantal(x.aantal),e:x.eenheid||'',p:x.aantal?fbGeld(x.bedrag/x.aantal):'',b:x.bedrag?fbGeld(x.bedrag):''}))}; }
+function fbVanBon(b){ return {aan:{...fbLeeg(),...b.aan},oms:b.oms||'',datum:b.d||TODAY,kv:(b.kv||[]).map(k=>({...k})),bronNr:b.bronNr||'',tekst:b.tekst||'',noot:b.noot||'',reden:'',totaal:b.totaal!=null?fbGeld(b.totaal):'',reeds:b.reeds!=null?fbGeld(b.reeds):'',
+  regels:(b.regels||[]).map(r=>({t:r.oms+(r.sub?'\n'+r.sub:''),n:fbAantal(r.aantal),e:r.eenheid||'',p:r.aantal?fbGeld(r.bedrag/r.aantal):'',b:fbGeld(+r.bedrag||0)}))}; }
+const fbSom=D=>r2(D.regels.reduce((s,r)=>s+r2(fbNum(r.b)||0),0));
+/* de bon zoals hij met dit formulier wordt */
+function fbBouw(F){ const D=F.D, b=F.nr?fbGet(F.nr):null, t=v=>String(v||'').trim(); const j=b?{...b,status:'concept'}:{nr:'',pid:F.pid,status:'concept',door:ME};
+  for(const k of ['totaal','reeds','tekst','noot','bronNr','vast']) delete j[k]; const a=fbLeeg(); for(const k in a) a[k]=t(D.aan[k]); j.aan=a; j.sid=a.sid; j.oms=t(D.oms); j.d=D.datum||TODAY;
+  j.regels=D.regels.map(r=>{ const [oms,...s]=String(r.t||'').split('\n').map(x=>x.trim()).filter(Boolean), n=fbNum(r.n), e=t(r.e); return {oms:oms||'',...(s.length?{sub:s.join('\n')}:{}),...(n?{aantal:n}:{}),...(n&&e?{eenheid:e}:{}),bedrag:r2(fbNum(r.b)||0)}; }).filter(r=>r.oms||r.bedrag);
+  j.bedrag=r2(j.regels.reduce((s,r)=>s+r.bedrag,0)); j.kv=D.kv.map(k=>({l:t(k.l),v:t(k.v)})).filter(k=>k.v);
+  for(const k of ['totaal','reeds']){ const n=fbNum(D[k]); if(n!=null) j[k]=r2(n); } for(const k of ['tekst','noot','bronNr']) if(t(D[k])) j[k]=t(D[k]); return j; }
+/* waar je op moet letten voordat je de bon verstuurt */
+function fbLet(F){ const r=F.res, L=[], D=F.D, W=(k,t)=>L.push(`<div class="alert ${k}">${ic('alert')}<div class="grow">${t}</div></div>`);
+  if(r&&r.soort==='factuur') W('warn','<b>Dit lijkt een factuur, geen facturatiebon.</b> Een factuur die wij moeten betalen, boek je op dit tabblad bij Inkoopfacturen en kosten.');
+  if(r&&r.twijfel) W('warn',`<b>Nova twijfelde:</b> ${esc(r.twijfel)}`);
+  const nr=String(D.bronNr||'').trim().toLowerCase(), x=nr&&fbAll().find(b=>b.nr!==F.nr&&String(b.bronNr||'').toLowerCase()===nr); if(x) W('bad',`<b>Bon ${esc(D.bronNr)} is al ingescand als facturatiebon ${esc(x.nr)}</b> (${esc(fbNaam(x))}). Zo mag hetzelfde werk twee keer gefactureerd worden.`);
+  const c=fbCijfers(fbBouw(F)); if(c.nog<-.004) W('bad',`<b>Dit is ${eur(-c.nog)} meer dan de totale opdracht.</b> Controleer de bedragen bij Opdracht.`);
+  if(!hsO().btw) W('warn','<b>Het btw-nummer van Renovion Groep staat nog niet op het briefpapier.</b> De onderaannemer heeft het nodig als hij de btw verlegt. De directie vult het in bij Documenten, Huisstijl.');
+  return L.join('')+(F.files.length?fsKlein(F):''); }
+function fbTot(F){ const c=fbCijfers(fbBouw(F)), r=F.res, af=r&&r.totaal_excl!=null&&Math.abs(r.totaal_excl-c.nu)>.004;
+  return `<div class="row between fb-t"><span>Totaal excl. btw</span><b class="num">${eur(c.nu)}</b></div>${af?`<small>Op het origineel staat ${eur(r.totaal_excl)}.</small>`:''}`; }
+function fbForm(F){ const D=F.D, a=D.aan, p=proj(F.pid)||{}, b=F.nr?fbGet(F.nr):null, corr=b&&b.status==='verzonden', scan=b?b.scan||[]:F.files, c=fbCijfers(fbBouw({...F,D:{...D,totaal:'',reeds:''}}));
+  const I=(n,l,v,x='',cls='')=>`<div class="f ${cls}"><label for="fb-${n}">${l}</label><input class="in" id="fb-${n}" name="${n}" value="${esc(v)}" autocomplete="off" ${x}></div>`; const opt=(v,t,s)=>`<option value="${esc(v)}" ${s?'selected':''}>${esc(t)}</option>`;
+  const op=new Set(klusSubs(p).map(s=>s.id)), al=S.subs.filter(s=>!s.blocked||s.id===a.sid).sort((x,y)=>String(x.naam).localeCompare(String(y.naam))), H=al.filter(s=>op.has(s.id)), O=al.filter(s=>!op.has(s.id));
+  return `<form class="fb-form" data-form="fbon">
+    ${corr?`<div class="alert warn">${ic('alert')}<div class="grow"><b>Deze bon is op ${fmtD(b.sent||b.d)} verstuurd naar ${esc(fbNaam(b))}.</b> Na het opslaan staat hij weer als concept klaar, met hetzelfde nummer. Verstuur hem daarna opnieuw.</div></div><div class="f"><label for="fb-reden">Reden van de correctie</label><input class="in" id="fb-reden" name="reden" value="${esc(D.reden)}" placeholder="Bijv. aantal uren aangepast"></div>`:''}
+    <div id="fb-let" class="fb-let">${fbLet(F)}</div>
+    <fieldset><legend>Voor wie</legend><div class="fg">
+      <div class="f full"><label for="fb-sid">Onderaannemer</label><select class="in" id="fb-sid" name="sid">${opt('','Kies de onderaannemer, of vul hieronder zelf in',!a.sid)}${H.length?`<optgroup label="Werkt op dit project">${H.map(s=>opt(s.id,s.naam,a.sid===s.id)).join('')}</optgroup>`:''}${O.length?`<optgroup label="${H.length?'Andere onderaannemers':'Onderaannemers'}">${O.map(s=>opt(s.id,s.naam,a.sid===s.id)).join('')}</optgroup>`:''}</select>${F.res&&F.res.op_naam_van?`<small class="muted">Op het origineel staat ${esc(F.res.op_naam_van)}.</small>`:''}</div>
+      ${I('a-naam','Naam of bedrijf',a.naam,'placeholder="Wie voert het werk uit?"','full')}${I('a-tav','Ter attentie van',a.tav,'placeholder="Optioneel"')}${I('a-mail','E-mail',a.mail,'type="email" inputmode="email"')}
+      ${I('a-adres','Adres',a.adres)}${I('a-pc','Postcode en plaats',a.pc)}${I('a-kvk','KvK-nummer',a.kvk,'placeholder="Optioneel"')}${I('a-btw','Btw-nummer',a.btw,'placeholder="Optioneel"')}</div></fieldset>
+    <fieldset><legend>Facturatiebon</legend><div class="fg">${I('oms','Betreft',D.oms,'placeholder="Bijv. Stucwerk week 17"','full')}${I('datum','Datum',D.datum,'type="date"')}${I('bronNr','Bonnummer opdrachtgever',D.bronNr,'placeholder="Optioneel" aria-describedby="fb-bh"')}<small class="muted full fb-h" id="fb-bh">Het bonnummer van de opdrachtgever komt niet op de bon, het is voor onszelf. Dezelfde bon twee keer inscannen valt dan op.</small></div></fieldset>
+    <fieldset><legend>Regels</legend><div class="fb-rs">${D.regels.map((r,n)=>`<div class="fb-r"><textarea class="in" name="rt" rows="${Math.min(5,Math.max(2,r.t.split('\n').length))}" aria-label="Omschrijving van regel ${n+1}" placeholder="Omschrijving">${esc(r.t)}</textarea>
+        <label>Aantal<input class="in num" name="rn" inputmode="decimal" autocomplete="off" value="${esc(r.n)}"></label><label>Eenheid<input class="in" name="re" autocomplete="off" value="${esc(r.e)}" placeholder="uur, m²"></label><label>Prijs<input class="in num" name="rp" inputmode="decimal" autocomplete="off" value="${esc(r.p)}"></label><label>Bedrag<input class="in num" name="rb" inputmode="decimal" autocomplete="off" value="${esc(r.b)}"></label>
+        <button type="button" class="iconbtn" data-act="fb-rweg" data-i="${n}" aria-label="Regel ${n+1} verwijderen" ${D.regels.length<2?'disabled':''}>${ic('trash')}</button></div>`).join('')}</div>
+      <div class="row between fb-rk"><button type="button" class="btn sm" data-act="fb-rbij">${ic('plus')}Regel toevoegen</button><small class="muted">Bedragen excl. btw.${F.res?' Ze komen van het origineel: pas ze aan als je met de onderaannemer een andere prijs hebt afgesproken.':''}</small></div>
+      <div class="calcbox" id="fb-tot" aria-live="polite">${fbTot(F)}</div></fieldset>
+    <fieldset><legend>Opdracht</legend><div class="fg">${I('totaal','Totale opdracht (€)',D.totaal,`inputmode="decimal" placeholder="${fbGeld(c.totaal)}" aria-describedby="fb-oh"`)}${I('reeds','Reeds gefactureerd (€)',D.reeds,`inputmode="decimal" placeholder="${fbGeld(c.reeds)}" aria-describedby="fb-oh"`)}<small class="muted full fb-h" id="fb-oh">Laat je dit leeg, dan rekent het systeem het uit met de eerdere bonnen aan deze onderaannemer op dit project.</small></div></fieldset>
+    <fieldset><legend>Kenmerken op de bon</legend><div class="fb-ks">${D.kv.map((k,n)=>`<div class="fb-k"><input class="in" name="kl" value="${esc(k.l)}" autocomplete="off" aria-label="Naam van kenmerk ${n+1}" placeholder="Bijv. Inkooporder"><input class="in" name="kw" value="${esc(k.v)}" autocomplete="off" aria-label="${esc(k.l||'Waarde')}"><button type="button" class="iconbtn" data-act="fb-kweg" data-i="${n}" aria-label="Kenmerk ${esc(k.l||n+1)} verwijderen">${ic('trash')}</button></div>`).join('')}</div>
+      <button type="button" class="btn sm fb-kb" data-act="fb-kbij">${ic('plus')}Kenmerk toevoegen</button></fieldset>
+    <fieldset><legend>Teksten</legend><div class="f"><label for="fb-tekst">Tekst boven de regels</label><textarea class="in" id="fb-tekst" name="tekst" rows="6">${esc(D.tekst||fbTekst(a))}</textarea></div><div class="f"><label for="fb-noot">Opmerkingen</label><textarea class="in" id="fb-noot" name="noot" rows="2" placeholder="Optioneel">${esc(D.noot)}</textarea></div></fieldset>
+    ${scan.length?`<fieldset><legend>Ingescand</legend><div class="thumbs sit">${scan.map(x=>b?fsFoto({naam:x.naam,src:fbFoto(x)?x.url:''}):fsFoto(x)).join('')}</div><small class="muted">Het origineel blijft bij ons. De onderaannemer ziet het niet.</small></fieldset>`:''}</form>`; }
+function fbEdit(F){ UI.fb=F; const b=F.nr?fbGet(F.nr):null, corr=b&&b.status==='verzonden', y=(document.querySelector('#layer .fb-links')||{}).scrollTop||0, scan=b?b.scan||[]:F.files; F.tab=F.tab||'gegevens';
+  const t=(k,l)=>`<button type="button" class="${F.tab===k?'on':''} ${k==='gegevens'?'fb-smal':''}" data-act="fb-tab" data-t="${k}" aria-pressed="${F.tab===k}">${l}</button>`;
+  modal(b?`Facturatiebon ${esc(b.nr)} ${corr?'corrigeren':'bewerken'}`:'Facturatiebon <em>maken</em>',`<div class="fb" data-tab="${F.tab}"><div class="seg fb-seg ${scan.length?'':'fb-smal'}" role="group" aria-label="Weergave">${t('gegevens','Gegevens')}${t('voorbeeld','Voorbeeld')}${scan.length?t('scan','Origineel'):''}</div><div class="fb-links">${fbForm(F)}</div><div class="fb-rechts"><div class="hs-wrap" id="fb-vb"></div>${scan.length?`<div class="fb-scanb">${scan.map(x=>{ const s=b?(fbFoto(x)?x.url:''):x.src; return s?`<img src="${esc(s)}" alt="${esc(x.naam)}">`:`<div class="alert info">${ic('file')}<div class="grow">${b?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.naam)}</a>`:esc(x.naam)}</div></div>`; }).join('')}</div>`:''}</div></div>`,
+    `${b?'':`<button class="btn ghost fb-op" data-act="fb-op">Opnieuw beginnen</button>`}<button class="btn" data-act="mclose">${b?'Annuleren':'Later verder'}</button><button class="btn pri" data-act="fb-save" ${F.bezig?'disabled':''}>${ic('check')}${F.bezig?'Bezig met opslaan…':corr?'Corrigeren en als concept klaarzetten':b?'Opslaan':'Opslaan als concept'}</button>`,true);
+  document.querySelector('#layer .modal').classList.add('fb-modal'); document.querySelector('#layer .fb-links').scrollTop=y; fbToon(F); }
+/* alleen het voorbeeld en de optelling bijwerken: het veld waarin je typt blijft staan */
+function fbToon(F){ const v=$('#fb-vb'); if(!v) return; const j=fbBouw(F); if(!j.nr) j.nr='volgt bij opslaan'; v.innerHTML=docFbon({...j,status:'concept'}); $('#fb-tot').innerHTML=fbTot(F); const l=$('#fb-let'), h=fbLet(F); if(l.dataset.h!==h){ l.dataset.h=h; l.innerHTML=h; }
+  const c=fbCijfers({...j,totaal:null,reeds:null,nr:F.nr||''}); $('#fb-totaal').placeholder=fbGeld(c.totaal); $('#fb-reeds').placeholder=fbGeld(c.reeds); }
+function fbLees(F){ const f=document.querySelector('#layer .fb-form'); if(!f) return; const D=F.D, v=n=>{ const x=f.querySelector(`[name="${n}"]`); return x?x.value:''; }, all=n=>[...f.querySelectorAll(`[name="${n}"]`)].map(x=>x.value);
+  const std=v('tekst').trim()===fbTekst(D.aan).trim(); for(const k of ['naam','tav','adres','pc','mail','btw','kvk']) D.aan[k]=v('a-'+k); for(const k of ['oms','datum','bronNr','totaal','reeds','noot','reden']) D[k]=v(k); D.tekst=std?'':v('tekst');
+  const t=all('rt'),n=all('rn'),e=all('re'),p=all('rp'),b=all('rb'); D.regels=t.map((x,i)=>({t:x,n:n[i],e:e[i],p:p[i],b:b[i]})); const kl=all('kl'),kw=all('kw'); D.kv=kl.map((l,i)=>({l,v:kw[i]})); F.vuil=true; }
+
+/* ---- inscannen ---- */
+function mFbScan(p){ if(!fbKan(p)) return toast('Facturatiebonnen maakt de projectleider, de administratie of de directie.','warn'); UI.fbD=UI.fbD||{}; const F=UI.fb=UI.fbD[p.id]=UI.fbD[p.id]||fbNieuw(p.id); return F.st==='edit'?fbEdit(F):fbScan(F); }
+function fbScan(F){ const n=F.files.length, p=proj(F.pid);
+  if(F.st==='bezig') return modal('Facturatiebon <em>inscannen</em>',`<div class="fs fb-scan"><div class="thumbs sit">${F.files.map(f=>fsFoto(f)).join('')}</div><div class="extract" role="status"><span class="nv-typing" style="display:inline-flex;vertical-align:middle"><i></i><i></i><i></i></span> <b>Nova leest de regels, bedragen en kenmerken.</b> Dat duurt meestal minder dan een minuut.</div></div>`,`<button class="btn" data-act="fb-stop">Stoppen</button>`);
+  modal('Facturatiebon <em>inscannen</em>',`<div class="fs fb-scan">${OSB.ai?'':`<div class="alert warn">${ic('alert')}<div class="grow">Nova heeft nog geen AI-sleutel en kan nu niets lezen. Je kunt de bon wel zelf invullen; de foto blijft erbij.</div></div>`}
+    ${fsDrop(F,'De facturatiebon van de opdrachtgever. Slepen, plakken of een pdf kan ook.')}${fsKlein(F)}${F.err?`<div class="alert bad" role="alert">${ic('alert')}<div class="grow">${esc(F.err)}</div></div>`:''}
+    <small class="muted">Je maakt er een facturatiebon van Renovion Groep van, bij ${esc(p.naam)}. Na het lezen pas je alles nog aan en vul je in voor welke onderaannemer hij is. Er wordt pas iets bewaard als je opslaat.</small></div>`,
+    `<button class="btn" data-act="mclose">Annuleren</button><button class="btn" data-act="fb-zelf">Zelf invullen</button><button class="btn pri" data-act="fb-go" ${OSB.ai&&n?'':'disabled'}>${ic('spark')}Laat Nova lezen</button>`); }
+async function fbGo(F){ if(F.st!=='form'||!F.files.length) return; const nr=F.vr=(F.vr||0)+1; F.err=''; F.st='bezig'; fbScan(F);
+  try{ const bestanden=[]; for(const f of F.files) bestanden.push({type:f.type,data:f.src?(f.klein?await fsGroot(f.src):f.src).split(',')[1]:(await osFileB64(f.blob)).data});
+    const r=await osAi('aiSlip',{project:F.pid,bestanden}); if(F.vr!==nr) return; F.res=r; F.D=fbUit(F,r); F.st='edit'; }
+  catch(err){ if(F.vr!==nr) return; F.st='form'; F.err=err.message||'Nova kon de bon nu niet lezen. Probeer het zo opnieuw, of vul hem zelf in.'; }
+  if(document.querySelector('#layer .fb-scan')&&UI.fb===F) F.st==='edit'?fbEdit(F):fbScan(F); else toast(F.st==='edit'?'Nova is klaar met lezen. Open Facturatiebon inscannen in het dossier om verder te gaan.':esc(F.err),F.st==='edit'?'ok':'warn'); }
+
+/* ---- opslaan ---- */
+function fbFout(n,msg){ const F=UI.fb; if(F.tab!=='gegevens'){ F.tab='gegevens'; const x=document.querySelector('#layer .fb'); if(x) x.dataset.tab='gegevens'; document.querySelectorAll('#layer .fb-seg button').forEach(b=>b.classList.toggle('on',b.dataset.t==='gegevens')); } fieldErr(document.querySelector('#layer .fb-form'),n,msg); }
+async function fbSave(){ const F=UI.fb; if(!F||F.bezig||!fbMag()) return; fbLees(F); const D=F.D; let p=proj(F.pid), b=F.nr?fbGet(F.nr):null; if(!p||(F.nr&&!b)) return closeModal(); const corr=b&&b.status==='verzonden';
+  if(corr&&!D.reden.trim()) return fbFout('reden','Vul in waarom je de bon corrigeert.');
+  if(D.aan.mail.trim()&&!obIsMail(D.aan.mail)) return fbFout('a-mail','Dit e-mailadres klopt niet.'); if(!D.oms.trim()) return fbFout('oms','Vul in waar de bon over gaat.');
+  if(D.regels.some(r=>(r.b&&fbNum(r.b)==null)||(r.n&&fbNum(r.n)==null))) return toast('In de regels staat een aantal of bedrag dat geen getal is.','warn');
+  for(const k of ['totaal','reeds']) if(D[k].trim()&&fbNum(D[k])==null) return fbFout(k,'Vul een bedrag in, of laat het leeg.');
+  const zonder=D.regels.findIndex(r=>!r.t.trim()&&fbNum(r.b)); if(zonder>-1){ const x=document.querySelectorAll('#layer .fb-r textarea')[zonder]; if(x) x.focus(); return toast('Schrijf bij elke regel waar het bedrag voor is.','warn'); }
+  if(!(fbSom(D)>0)) return fbFout('rb','Vul een bedrag excl. btw in.');
+  const stop=t=>{ F.bezig=false; if(document.querySelector('#layer .fb')&&UI.fb===F) fbEdit(F); toast(t,'warn'); };
+  F.bezig=true; fbEdit(F);
+  try{ if(!b&&!F.urls){ const u=[]; for(const f of F.files) u.push({naam:f.naam,url:f.blob?await OSB.uploadBlob(f.blob,f.naam):await OSB.uploadDataUrl(f.src,f.naam)}); F.urls=u; } }
+  catch(err){ return stop('De foto kon niet worden bewaard, dus de bon is nog niet opgeslagen. Probeer het opnieuw.'); }
+  /* eerst bijwerken met wat collega's deden terwijl dit venster open stond: het nummer moet vrij zijn */
+  if(!await OSB.sync()) return stop('Er is geen verbinding met de server, dus de bon is nog niet opgeslagen. Probeer het zo opnieuw.');
+  p=proj(F.pid); b=F.nr?fbGet(F.nr):null; if(!p||(F.nr&&!b)){ closeModal(); return toast('Dit dossier of deze bon bestaat niet meer.','warn'); }
+  if(b&&b.status==='verzonden'&&fbFact(b).length){ closeModal(); return toast(`Bij ${esc(b.nr)} is al een factuur binnen. Keur die eerst af als de bon niet klopt.`,'warn'); }
+  if(b&&F.ref&&JSON.stringify(b)!==F.ref){ F.ref=JSON.stringify(b); return stop('Een collega heeft deze bon intussen ook gewijzigd. Sla nog een keer op om jouw versie te bewaren.'); }
+  const j=fbBouw(F); if(b){ F.bezig=false; return fbWijzig(F,b,j); }
+  /* gaf een collega in dezelfde tel hetzelfde nummer uit, dan weigert de server het tweede (StateStore::takenNumbers) en nemen we het volgende */
+  j.uid=uid('fb'); if(F.urls.length) j.scan=F.urls; for(let i=0;i<5;i++){ S.seq.fbon=Math.max(+S.seq.fbon||0,...fbAll().map(x=>+String(x.nr).split('-')[2]||0))+1; j.nr=`FB-${YEAR}-${String(S.seq.fbon).padStart(4,'0')}`; fbAll().push({...j}); save(); if(!await OSB.sync()||(fbGet(j.nr)||{}).uid===j.uid) break; }
+  F.bezig=false; p=proj(F.pid); for(const f of F.urls) p.docs.unshift({naam:f.naam,cat:'Ingescand',datum:TODAY,url:f.url});
+  addActivity(p,`Facturatiebon ${j.nr} ${F.res?'gemaakt van een ingescande bon':'gemaakt'}: ${eur(j.bedrag)} excl. btw${j.aan.naam?`, voor ${j.aan.naam}`:''}. Staat als concept klaar.`,'blue');
+  delete UI.fbD[p.id]; UI.fb=null; closeModal(); UI.pdTab[p.id]='budget'; save(); go('project-'+p.id.toLowerCase()); fbNaarKaart();
+  toast(`Facturatiebon ${j.nr} staat als concept klaar.${j.aan.naam?' Verstuur hem als hij klopt.':' Vul nog in voor wie hij is voordat je hem verstuurt.'}`); }
+function fbNaarKaart(){ setTimeout(()=>{ const c=document.querySelector('#view .fb-kaart'); if(c) c.scrollIntoView({block:'center'}); },350); }
+function fbWijzig(F,b,j){ const p=proj(b.pid), corr=b.status==='verzonden', V=[['aan','voor wie'],['oms','betreft'],['d','datum'],['regels','regels'],['kv','kenmerken'],['totaal','totale opdracht'],['reeds','reeds gefactureerd'],['tekst','tekst'],['noot','opmerkingen'],['bronNr','bonnummer opdrachtgever']], s=x=>JSON.stringify(x===undefined?null:x);
+  const W=V.filter(([k])=>s(b[k])!==s(j[k])).map(x=>x[1]); if(Math.abs((+b.bedrag||0)-j.bedrag)>.004) W.push(`bedrag ${eur(b.bedrag)} wordt ${eur(j.bedrag)}`); if(!W.length){ closeModal(); return toast('Er is niets gewijzigd.'); }
+  const was={d:b.sent||b.d,bedrag:b.bedrag,oms:b.oms,aan:b.aan,regels:b.regels}; for(const [k] of V) delete b[k]; delete b.vast; Object.assign(b,j); if(corr){ (b.corr=b.corr||[]).push({d:TODAY,door:ME,reden:F.D.reden.trim(),was}); b.versie=(b.versie||1)+1; b.status='concept'; }
+  if(p) addActivity(p,corr?`Facturatiebon ${b.nr} gecorrigeerd (${W.join(', ')}): ${F.D.reden.trim()}. Staat als concept klaar om opnieuw te versturen.`:`Facturatiebon ${b.nr} aangepast: ${W.join(', ')}`,'blue');
+  UI.fb=null; closeModal(); commit(corr?`${esc(b.nr)} is gecorrigeerd en staat als concept klaar. Verstuur hem opnieuw.`:`${esc(b.nr)} aangepast.`); }
+function mFbBewerk(b){ if(b.status==='verzonden'&&fbFact(b).length) return toast(`Bij ${esc(b.nr)} is al een factuur binnen. Keur die eerst af als de bon niet klopt.`,'warn'); fbEdit({pid:b.pid,nr:b.nr,ref:JSON.stringify(b),files:[],st:'edit',D:fbVanBon(b),res:null}); }
+
+/* ---- bekijken en versturen ---- */
+function mFbDoc(b){ const mag=fbMag()&&!MK, c=b.status!=='verzonden'; modal(`Facturatiebon ${esc(b.nr)}`,`<div class="hs-wrap">${docFbon(b)}</div><p class="hs-tip">Kies in het afdrukvenster “Opslaan als pdf” om de bon te bewaren of door te sturen.</p>`,
+  `<button class="btn" data-act="mclose">Sluiten</button>${mag&&!fbFact(b).length?`<button class="btn" data-act="fb-edit" data-nr="${esc(b.nr)}">${ic('pen')}${c?'Bewerken':'Corrigeren'}</button>`:''}<button class="btn ${mag&&c?'':'pri'}" data-act="hs-print" data-titel="Facturatiebon ${esc(b.nr)}">${ic('file')}Afdrukken / PDF</button>${mag&&c?`<button class="btn pri" data-act="fb-stuur" data-nr="${esc(b.nr)}">${ic('send')}Versturen</button>`:''}`,true); document.querySelector('#layer .modal').classList.add('hs-modal'); }
+function mFbStuur(b){ if(!b||b.status!=='concept'||!fbMag()) return; const a=b.aan||fbLeeg(), s=sub(b.sid);
+  if(!a.naam){ mFbBewerk(b); setTimeout(()=>fbFout('a-naam','Vul eerst in voor wie de bon is.'),60); return; }
+  if(s&&obIsMail(a.mail)) return modal('Facturatiebon <em>versturen</em>',`<p style="margin:0"><b>${esc(b.nr)}</b> van ${eur(b.bedrag)} gaat naar <b>${esc(a.naam)}</b> (${esc(a.mail)}).</p><p class="muted" style="margin:0">${esc(a.tav||a.naam)} krijgt een mail met een knop naar het partnerportaal. Daar staat de bon klaar en stuurt ${esc(a.naam)} de factuur in, meteen gekoppeld aan deze bon en dit project.</p>`,`<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="fb-weg" data-nr="${esc(b.nr)}" data-mail="1">${ic('send')}Versturen</button>`);
+  const o=hsO(), brief=`Beste ${a.tav||a.naam},\n\nIn de bijlage vind je facturatiebon ${b.nr} voor ${b.oms}, ${eur(b.bedrag)} excl. btw.\nMail je factuur en deze facturatiebon samen in één pdf naar ${o.mail||'ons'}. Zet het facturatiebonnummer en het werknummer op je factuur.\n\nMet vriendelijke groet,\n${myName()}\n${o.naam}`;
+  modal(`Facturatiebon ${esc(b.nr)} versturen`,`<div class="hs-noprint fb-stuur"><p>${s?`Van ${esc(a.naam)} is geen e-mailadres bekend.`:`${esc(a.naam)} staat niet bij Onderaannemers en heeft dus geen partnerportaal.`} Je verstuurt de bon daarom zelf, in drie stappen.</p>
+    <ol><li><div><b>Bewaar de bon als pdf</b><small>Kies in het afdrukvenster "Opslaan als pdf".</small></div><button class="btn sm" data-act="hs-print" data-titel="Facturatiebon ${esc(b.nr)}">${ic('file')}Opslaan als pdf</button></li>
+      <li><div><b>Mail hem met de pdf als bijlage</b><small>${a.mail?`Naar ${esc(a.mail)}, vanuit je eigen mailprogramma.`:'Er is geen e-mailadres ingevuld. Vul het in je mailprogramma zelf in.'}</small></div><a class="btn sm" href="mailto:${encodeURIComponent(a.mail||'').replace('%40','@')}?subject=${encodeURIComponent('Facturatiebon '+b.nr)}&amp;body=${encodeURIComponent(brief)}">${ic('send')}Mail openen</a></li>
+      <li><div><b>Zet de bon op verstuurd</b><small>Komt de factuur binnen, dan voeg je hem bij de bon toe.</small></div><button class="btn sm pri" data-act="fb-weg" data-nr="${esc(b.nr)}">${ic('check')}Ik heb hem verstuurd</button></li></ol></div>
+    <div class="hs-wrap">${docFbon({...b,status:'verzonden'})}</div>`,`<button class="btn" data-act="mclose">Sluiten</button>`,true); document.querySelector('#layer .modal').classList.add('hs-modal'); }
+function fbVerstuurd(b,mail){ if(b.status!=='concept') return; const p=proj(b.pid); b.status='verzonden'; b.sent=TODAY; const c=fbCijfers(b); b.vast={reeds:c.reeds,totaal:c.totaal}; /* zo blijft een verstuurde bon gelijk, ook als er later bonnen bijkomen */
+  if(mail) S.outbox.push({d:TODAY,aan:b.aan.mail,onderwerp:`Facturatiebon ${b.nr}`,pid:b.pid,sid:b.sid}); if(p) addActivity(p,`Facturatiebon ${b.nr} (${eur(b.bedrag)}) verstuurd naar ${b.aan.naam}`,'blue'); closeModal(); commit(mail?`${esc(b.nr)} is verstuurd. ${esc(b.aan.naam)} ziet de bon ook in het partnerportaal.`:`${esc(b.nr)} staat op verstuurd.`); }
+OB_REGELS.unshift([/^Facturatiebon (FB-\S+)/,(m,x)=>{ const b=fbGet(x[1]), p=b&&proj(b.pid); return b&&{soort:'facturatiebon',sid:b.sid,ref:b.nr,...obJe(b.aan.tav||b.aan.naam,`${b.versie>1?'Een nieuwe versie van je facturatiebon':'Je facturatiebon'} staat klaar`,[`Facturatiebon ${b.nr} voor ${b.oms}${p?` (${p.naam})`:''} staat klaar in je partnerportaal. Je mag ${eur(b.bedrag)} excl. btw factureren.`,b.versie>1?`Deze bon vervangt de eerdere versie van ${b.nr}.`:'','Stuur je factuur in via het portaal, onder Facturen. De facturatiebon hoort er dan vanzelf bij. Zet het facturatiebonnummer en het werknummer op je factuur.'],obPartner)}; }]);
+
+/* ---- de factuur van de onderaannemer kwam per mail of op papier: hier bij de bon zetten ---- */
+function mFbIn(b){ const F=UI.fbIn=UI.fbIn&&UI.fbIn.b===b.nr?UI.fbIn:{b:b.nr,nr:'',d:TODAY,bedrag:'',verlegd:true,file:null,up:''}, s=sub(b.sid), f=F.file;
+  modal(`Factuur van <em>${esc(fbNaam(b))}</em>`,`<form class="fg" data-form="fbin" onsubmit="return false"><p class="muted full" style="margin:0">Kreeg je de factuur per mail of op papier, zet hem dan hier bij facturatiebon ${esc(b.nr)}. ${s?'Een factuur die via het partnerportaal binnenkomt, staat hier vanzelf bij.':''}</p>
+    <div class="full">${f?`<div class="alert ${F.up==='fout'?'bad':'info'}" role="status">${ic(F.up==='fout'?'alert':'file')}<div class="grow"><b>${esc(f.naam)}</b> <small>${F.up==='bezig'?'Wordt geüpload'+(OSB.ai?' en gelezen…':'…'):F.up==='fout'?'Uploaden is niet gelukt. Kies het bestand opnieuw.':F.ai?`Nova heeft hem gelezen. Controleer de gegevens.${F.twijfel?' '+esc(F.twijfel):''}`:'Geüpload.'}</small></div><label class="btn xs ghost" style="cursor:pointer">Ander bestand<input type="file" hidden accept="${PIV_ACCEPT}" data-fbin></label></div>`:`<label class="sd-zone piv-drop">${ic('upload')}<b>Voeg de factuur toe</b><small>Pdf of foto.</small><input type="file" hidden accept="${PIV_ACCEPT}" data-fbin></label>`}</div>
+    <div class="f"><label for="fbi-nr">Factuurnummer</label><input class="in" id="fbi-nr" name="nr" maxlength="60" value="${esc(F.nr)}" autocomplete="off"></div><div class="f"><label for="fbi-d">Factuurdatum</label><input class="in" type="date" id="fbi-d" name="d" value="${esc(F.d)}"></div>
+    <div class="f"><label for="fbi-b">Bedrag excl. btw (€)</label><input class="in" id="fbi-b" name="bedrag" inputmode="decimal" value="${esc(F.bedrag)}" autocomplete="off"></div><div class="f"><label>Btw</label><label class="row" style="gap:8px;min-height:40px;cursor:pointer"><input type="checkbox" name="verlegd" ${F.verlegd?'checked':''}> Btw verlegd</label></div>
+    <div class="full" id="fbi-t" aria-live="polite">${fbInT(F)}</div></form>`,`<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="fb-inok" ${F.up==='bezig'?'disabled':''}>${ic('check')}${s?(pivMag({pid:b.pid})?'Toevoegen en beoordelen':'Toevoegen'):'Goedkeuren en boeken'}</button>`); }
+function fbInT(F){ const b=fbGet(F.b), n=fbNum(F.bedrag); if(!b||!n) return `<small class="muted">Op onze bon staat ${eur((b||{}).bedrag)} excl. btw.</small>`; const t=fbToets({bedrag:n},b); return `<div class="alert ${t.W.length?'warn':'info'}">${ic(t.W.length?'alert':'check')}<div class="grow"><b>${t.W.length?cap(t.W.join(', '))+'.':'Het bedrag klopt met onze bon.'}</b> Op ${esc(b.nr)} staat ${eur(b.bedrag)}.</div></div>`; }
+function fbInLees(){ const f=document.querySelector('#layer form[data-form="fbin"]'), F=UI.fbIn; if(!f||!F) return F; Object.assign(F,{nr:f.nr.value.trim(),d:f.d.value||TODAY,bedrag:f.bedrag.value.trim(),verlegd:f.verlegd.checked}); return F; }
+async function fbInFile(file){ const F=fbInLees(), b=F&&fbGet(F.b); if(!b||!file) return; if(!/^(application\/pdf|image\/)/.test(file.type||'')) return toast('Kies een pdf of een foto van de factuur.','warn'); if(file.size>PIV_MB*1048576&&file.type==='application/pdf') return toast(`Het bestand is groter dan ${PIV_MB} MB.`,'warn');
+  const fl=F.file={naam:file.name,size:file.size}, toon=()=>{ if(UI.fbIn===F&&F.file===fl&&document.querySelector('#layer form[data-form="fbin"]')){ fbInLees(); mFbIn(b); } }; F.up='bezig'; F.ai=0; mFbIn(b);
+  try{ const k=await pivKlein(file); fl.size=k.size; const [url,r]=await Promise.all([OSB.uploadBlob(k,file.name),bgdReadAi(file,proj(b.pid))]); if(F.file!==fl) return; if(UI.fbIn===F) fbInLees(); fl.url=url; F.up=''; if(r.ai){ F.ai=1; F.twijfel=r.twijfel||''; if(!F.nr) F.nr=r.nr||''; if(!F.bedrag&&r.bedrag) F.bedrag=fbGeld(r.bedrag); if(F.d===TODAY&&r.datum) F.d=r.datum; if(r.btw>0) F.verlegd=false; } }
+  catch(err){ if(F.file===fl) F.up='fout'; }
+  if(UI.fbIn===F&&F.file===fl&&document.querySelector('#layer form[data-form="fbin"]')) mFbIn(b); }
+/* een inkoopregel heeft het factuurnummer als sleutel: twee bedrijven kunnen hetzelfde nummer gebruiken */
+function inkNr(naam,nr){ const k=String(naam||'').split(' ').map(w=>w[0]||'').join('').slice(0,3).toUpperCase()+'-'+nr; let n=k, i=2; while((S.inkoop||[]).some(x=>x.nr===n)) n=`${k}-${i++}`; return n; }
+async function fbInOk(){ const F=fbInLees(), f=document.querySelector('#layer form[data-form="fbin"]'); let b=F&&fbGet(F.b); if(!b||!f||F.bezig) return; const bedrag=r2(fbNum(F.bedrag)||0), s=sub(b.sid);
+  if(!F.file||!F.file.url) return toast('Voeg eerst de factuur toe als pdf of foto.','warn'); if(!F.nr) return fieldErr(f,'nr','Vul het factuurnummer in.'); if(!(bedrag>0)) return fieldErr(f,'bedrag','Vul het bedrag excl. btw in.');
+  if(s&&pivOf(s.id).some(y=>String(y.nr).toLowerCase()===F.nr.toLowerCase()&&y.st!=='afgekeurd')) return fieldErr(f,'nr',`Factuur ${F.nr} van ${s.naam} staat al in het systeem.`);
+  if(!s&&!pivMag({pid:b.pid})) return toast('De projectleider of de directie keurt de factuur goed en boekt hem.','warn');
+  F.bezig=true; const ok=await OSB.sync(); F.bezig=false; if(!ok) return toast('Er is geen verbinding met de server. Probeer het zo opnieuw.','warn'); b=fbGet(F.b); if(!b) return closeModal(); if(fbFact(b).length){ closeModal(); return toast(`Bij ${esc(b.nr)} staat intussen al een factuur.`,'warn'); }
+  const p=proj(b.pid); UI.fbIn=null;
+  if(s){ const x={id:uid('piv'),sid:s.id,pid:b.pid,fbon:b.nr,nr:F.nr,d:F.d,in:TODAY,bedrag,verlegd:F.verlegd,oms:b.oms,file:F.file,bron:'mail',st:'ingediend',log:[{st:'ingediend',d:TODAY,door:myName(),txt:`Per mail of op papier ontvangen, bij facturatiebon ${b.nr} gezet`}]}; pivSubmit(x); closeModal(); commit(`Factuur ${esc(F.nr)} staat bij ${esc(p?p.naam:'het project')}`); if(pivMag(x)) pivReview(x); return; }
+  (S.inkoop=S.inkoop||[]).push({nr:inkNr(b.aan.naam,F.nr),lev:b.aan.naam,pid:b.pid,po:'',datum:F.d,verval:addDays(TODAY,30),bedrag,status:'goedgekeurd',soort:'o',ch:'',file:F.file,fbon:b.nr,door:ME});
+  const t=fbToets({bedrag:0},b); if(p) addActivity(p,`Factuur ${F.nr} van ${b.aan.naam} (${eur(bedrag)}) goedgekeurd en geboekt, bij facturatiebon ${b.nr}${t.W.length?`: ${t.W.join(', ')}`:''}`,'ok'); closeModal(); commit(`Factuur ${esc(F.nr)} is geboekt op ${esc(p?p.naam:'het project')} en staat bij Inkoop om te betalen.`); }
+document.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&'fbin' in t.dataset){ e.stopImmediatePropagation(); const f=t.files[0]; t.value=''; fbInFile(f); } },true);
+document.addEventListener('input',e=>{ if(!e.target.closest||!e.target.closest('form[data-form="fbin"]')) return; const F=fbInLees(), o=$('#fbi-t'); if(F&&o) o.innerHTML=fbInT(F); });
+
+/* ---- kaart in het dossier (Budget & facturen) en de knop bovenaan ---- */
+const fbKnop=(p,cls,l)=>`<button class="btn ${cls}" data-act="fb-open" data-pid="${p.id}" title="Maak van een papieren bon een facturatiebon van Renovion Groep voor de onderaannemer">${ic('camera')}${l||'Facturatiebon inscannen'}</button>`;
+function fbRij(b){ const s=fbSt(b), F=fbFact(b), mag=fbMag(), n=esc(b.nr), t=F.length?fbToets({bedrag:0,pid:b.pid},b):null; const k=(a,i,l,c)=>`<button class="btn xs ${c||''}" data-act="${a}" data-nr="${n}">${ic(i)}${l}</button>`;
+  return `<div class="piv-r"><div class="grow"><b>${n} · ${b.aan&&b.aan.naam?esc(b.aan.naam):'<span class="dn">nog invullen voor wie</span>'} · ${eur(b.bedrag)}</b><small>${esc(b.oms)} · ${b.status==='verzonden'?'verstuurd':'gemaakt'} ${fmtD(b.sent||b.d)}${b.versie>1?` · versie ${b.versie}`:''}${F.length?` · factuur ${F.map(x=>esc(x.nr)).join(', ')}${t&&t.W.length?` <span class="dn">(${t.W.join(', ')})</span>`:' klopt met de bon'}`:''}</small></div>${fbPill(b)}${k('fb-doc','eye','Bekijken','ghost')}
+    ${!mag?'':b.status!=='verzonden'?`${k('fb-edit','pen','Bewerken')}<button class="iconbtn" data-act="fb-del" data-nr="${n}" aria-label="Concept ${n} verwijderen">${ic('trash')}</button>${k('fb-stuur','send','Versturen','pri')}`:!F.length?`${k('fb-edit','pen','Corrigeren')}${k('fb-in','upload','Factuur ontvangen','pri')}`:s[2]&&pivMag(s[2])?`<button class="btn xs pri" data-act="piv-review" data-id="${esc(s[2].id)}">${ic('check')}Beoordelen</button>`:''}</div>`; }
+function fbKaart(p){ const L=fbAll().filter(b=>b.pid===p.id).sort((a,b)=>a.nr<b.nr?1:-1); if(!L.length&&!fbKan(p)) return '';
+  return `<div class="card fb-kaart"><div class="card-h"><h3>Facturatiebonnen</h3><small class="muted">Wat een onderaannemer ons mag factureren</small>${fbKan(p)?`<div class="row fb-kop">${fbKnop(p,'sm')}</div>`:''}</div><div class="card-b piv-rl">${L.map(fbRij).join('')||'<p class="muted" style="margin:0">Nog geen facturatiebonnen. Scan een bon in, kies de onderaannemer en verstuur hem. Zijn factuur komt daarna hier te staan, naast de bon.</p>'}</div></div>`; }
+{ const _t=pdTab; pdTab=function(p,tab){ const h=_t(p,tab); if(tab!=='budget') return h; const c=fbKaart(p); if(!c) return h; const i=['<div class="card piv-card">','<div class="card"><div class="card-h"><h3>Facturen aan'].map(k=>h.indexOf(k)).find(x=>x>-1); return i>-1?h.slice(0,i)+c+h.slice(i):h+c; }; }
+{ const _v=vProject; vProject=function(id){ const h=_v(id), p=proj(id); return fbKan(p)?h.replace(/(<div class="acts"><button class="btn onnavy" data-act="nova">)/,(m)=>m.replace('<div class="acts">',`<div class="acts">${fbKnop(p,'onnavy')}`)):h; }; }
+
+/* ---- in het partnerportaal ---- */
+function fbPortaal(s){ const L=fbVan(s.id); if(!L.length) return ''; const st=b=>{ const F=fbFact(b)[0]; return F?(F.st?pivPill(F):`<span class="pill ok">Geboekt</span>`):`<span class="pill warn">Wacht op je factuur</span>`; };
+  return `<div class="card"><div class="card-h"><h3>Facturatiebonnen</h3><small class="muted">Dit mag je ons factureren</small></div><div class="card-b piv-rl">${L.map(b=>{ const p=proj(b.pid)||{}, open=!fbFact(b).length; return `<div class="piv-r"><div class="grow"><b>${esc(b.nr)} · ${eur(b.bedrag)}</b><small>${[esc(b.oms),esc(p.naam||''),fmtD(b.sent||b.d)].filter(Boolean).join(' · ')}</small></div>${st(b)}<button class="btn xs ghost" data-act="fb-doc" data-nr="${esc(b.nr)}">${ic('eye')}Bekijken</button>${open?`<button class="btn xs pri" data-act="fb-fact" data-nr="${esc(b.nr)}">${ic('upload')}Factuur sturen</button>`:''}</div>`; }).join('')}</div></div>`; }
+{ const _p=pivProjects; pivProjects=function(s){ const L=_p(s); for(const b of fbVan(s.id)){ const p=proj(b.pid); if(p&&!L.includes(p)) L.push(p); } return L; }; }
+{ const _t=ppTodo2; ppTodo2=function(s){ return [...fbOpen(s.id).map(b=>['euro','warn',`Stuur je factuur bij ${b.nr}`,`${b.oms} · ${eur(b.bedrag)} excl. btw`,'facturen']),..._t(s)]; }; }
+/* de keuze in het factuurformulier; '-' = hoort nergens bij */
+function fbVeld(s,F){ const L=fbVan(s.id).filter(b=>b.nr===F.fbon||!fbFact(b).length); if(!L.length) return ''; const b=fbGet(F.fbon);
+  return `<div class="f full"><label for="pv-fbn">Bij welke facturatiebon</label><select class="in" id="pv-fbn" name="fbon"><option value="">Kies de facturatiebon</option>${L.map(x=>`<option value="${esc(x.nr)}" ${x.nr===F.fbon?'selected':''}>${esc(x.nr)} · ${esc(x.oms)} · ${eur(x.bedrag)}</option>`).join('')}<option value="-" ${F.fbon==='-'?'selected':''}>Hoort niet bij een facturatiebon</option></select><small id="pv-fbt" class="${fbVeldT(F)[0]}" aria-live="polite">${fbVeldT(F)[1]}</small></div>`; }
+function fbVeldT(F){ const b=fbGet(F.fbon), n=parseNL(F.bedrag); if(!b) return ['muted','']; const d=n>0?r2(n-b.bedrag):0; return Math.abs(d)>.004?['dn',`Dat is ${eur(Math.abs(d))} ${d>0?'meer':'minder'} dan op de facturatiebon (${eur(b.bedrag)}).`]:['muted',`Op de facturatiebon staat ${eur(b.bedrag)} excl. btw.`]; }
+
+/* ---- klikken en typen ---- */
+document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act^="fb-"]'); if(!el) return; e.preventDefault(); e.stopPropagation(); const a=el.dataset.act, F=UI.fb, b=fbGet(el.dataset.nr);
+  if(a==='fb-open') return mFbScan(proj(el.dataset.pid));
+  if(a==='fb-doc') return b&&mFbDoc(b);
+  if(a==='fb-naast'){ const x=(S.subInv||[]).find(y=>y.id===el.dataset.id); return x&&mFbNaast(x); }
+  if(a==='fb-fact'){ const s=ppCur(); if(!b||!s) return; UI.pivForm={pid:b.pid,fbon:b.nr,nr:'',bedrag:'',oms:b.oms}; UI.ppTab='facturen'; render(); setTimeout(()=>{ const f=document.querySelector('form[data-form="pivf"]'); if(f) f.scrollIntoView({block:'center'}); },60); return; }
+  if(['fb-edit','fb-stuur','fb-del','fb-weg','fb-in'].includes(a)){ if(!b||!fbMag()) return;
+    if(a==='fb-edit') return mFbBewerk(b); if(a==='fb-stuur') return mFbStuur(b); if(a==='fb-weg') return fbVerstuurd(b,!!el.dataset.mail); if(a==='fb-in') return mFbIn(b);
+    return mConfirm(`${esc(b.nr)} verwijderen`,b.versie>1?'Deze bon is eerder verstuurd. De onderaannemer ziet hem dan niet meer.':'Het concept wordt verwijderd. De ingescande bon blijft bij de documenten staan.','Verwijderen',()=>{ const x=fbGet(b.nr); if(!x||x.status==='verzonden') return; S.fbons=fbAll().filter(y=>y!==x); const p=proj(x.pid); if(p) addActivity(p,`Concept van facturatiebon ${x.nr} verwijderd`,'mut'); commit(`${esc(x.nr)} is verwijderd`); },true); }
+  if(a==='fb-inok') return void fbInOk();
+  if(!F) return;
+  if(a==='fb-go') return void fbGo(F);
+  if(a==='fb-stop'){ F.vr=(F.vr||0)+1; F.st='form'; return fbScan(F); }
+  if(a==='fb-zelf'){ F.res=null; F.D=fbUit(F,{}); F.st='edit'; return fbEdit(F); }
+  if(a==='fb-op'){ return mConfirm('Opnieuw beginnen','De ingescande bon en wat je hebt ingevuld worden weggegooid. Er is nog niets opgeslagen.','Weggooien',()=>{ delete UI.fbD[F.pid]; setTimeout(()=>mFbScan(proj(F.pid)),0); },true); }
+  if(a==='fb-save') return void fbSave();
+  fbLees(F);
+  if(a==='fb-tab'){ F.tab=el.dataset.t; document.querySelector('#layer .fb').dataset.tab=F.tab; el.parentElement.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on',b===el); b.setAttribute('aria-pressed',b===el); }); return; }
+  const foc=s=>{ const L=document.querySelectorAll('#layer '+s); if(L.length) L[L.length-1].focus(); };
+  if(a==='fb-rbij'){ F.D.regels.push({t:'',n:'',e:'',p:'',b:''}); fbEdit(F); setTimeout(()=>foc('.fb-r textarea'),50); return; }
+  if(a==='fb-rweg'){ F.D.regels.splice(+el.dataset.i,1); return fbEdit(F); }
+  if(a==='fb-kbij'){ F.D.kv.push({l:'',v:''}); fbEdit(F); setTimeout(()=>foc('.fb-k input[name="kl"]'),50); return; }
+  if(a==='fb-kweg'){ F.D.kv.splice(+el.dataset.i,1); return fbEdit(F); } },true);
+document.addEventListener('input',e=>{ const t=e.target, F=UI.fb, f=t.closest&&t.closest('.fb-form'); if(!f||!F) return; const r=t.closest('.fb-r');
+  if(r){ const q=n=>r.querySelector(`[name="${n}"]`), n=fbNum(q('rn').value), p=fbNum(q('rp').value), b=fbNum(q('rb').value); /* aantal × prijs = bedrag; wie het bedrag typt, krijgt de prijs per stuk */
+    if(t.name==='rb'){ if(n&&b!=null) q('rp').value=fbGeld(b/n); } else if((t.name==='rn'||t.name==='rp')&&p!=null) q('rb').value=fbGeld((n||1)*p); else if(t.name==='rn'&&n&&b!=null) q('rp').value=fbGeld(b/n); }
+  t.classList.remove('err');
+  /* een andere naam dan de gekozen onderaannemer: dan is het die onderaannemer niet meer */
+  if(t.name==='a-naam'&&F.D.aan.sid&&t.value.trim()!==(sub(F.D.aan.sid)||{}).naam){ fbLees(F); F.D.aan.sid=''; f.querySelector('[name="sid"]').value=''; if(!F.D.tekst) f.querySelector('[name="tekst"]').value=fbTekst(F.D.aan); }
+  fbLees(F); fbToon(F); });
+document.addEventListener('change',e=>{ const t=e.target, F=UI.fb; if(!t.closest||!t.closest('.fb-form')||!F) return; fbLees(F);
+  if(t.name==='sid'){ const s=sub(t.value); if(s) F.D.aan=fbAanVan(s); else F.D.aan.sid=''; return fbEdit(F); } fbToon(F); });
+/* naast het venster klikken of Escape gooit een half bewerkte bon niet weg */
+window.addEventListener('click',e=>{ if(e.target.dataset&&e.target.dataset.act==='mclose-bg'&&e.target.querySelector('.fb')){ e.preventDefault(); e.stopImmediatePropagation(); } },true);
+window.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.querySelector('#layer .fb')&&!document.querySelector('.sit-lb')){ e.preventDefault(); e.stopImmediatePropagation(); if(!UI.fb||!UI.fb.vuil||!UI.fb.nr) closeModal(); else toast('Kies Annuleren om te sluiten zonder op te slaan.','warn'); } },true);
+
 OSB.attach(()=>S);
 /* Bij openen: zonder adres, of met een scherm dat niet bij je rol hoort, begin je op je eigen startscherm. */
 try{ const home=ME_ROL==='Onderaannemer'&&!UI.viewAs&&(S.subs||[]).some(s=>s.id===ME)?'partner':homeOf(curRol()); if(location.pathname==='/'||!allowed(curRol(),routeKey(route()))) history.replaceState(null,'','/'+home+MK_Q); }catch(e){}
@@ -10414,7 +10675,10 @@ function fsFoto(f,i,weg){ const x=weg?`<button type="button" class="sit-x" data-
   return f.src?`<span class="sit-t"><img src="${f.src}" alt="${esc(f.naam)}" data-act="sit-zoom">${x}</span>`:`<span class="sit-t doc"><span>${ic('file')}<small>${esc(f.naam)}</small></span>${x}</span>`; }
 /* een voorstelregel: het eerste deel is wat er gebeurt, de rest zijn de gegevens die erbij horen */
 function fsRegel(t){ const [k,...r]=String(t).split('; '); return `<li>${esc(k)}${r.length?`<ul>${r.map(x=>`<li>${esc(cap(x))}</li>`).join('')}</ul>`:''}</li>`; }
-function mScan(){ const F=UI.scan=UI.scan||{files:[],q:'',st:'form'}; const n=F.files.length, ctx=novaCtx(); const input=`<input type="file" id="fs-file" accept="image/*,application/pdf" multiple hidden>`;
+/* het vak om foto's en pdf's in te kiezen, ook voor Facturatiebon inscannen */
+function fsDrop(F,leeg){ const n=F.files.length; return `<div class="dropz fs-drop">${n?`<div class="thumbs sit">${F.files.map((f,i)=>fsFoto(f,i,true)).join('')}${n<FS_MAX?`<button type="button" class="ph-add" data-act="fs-kies" aria-label="Nog een foto toevoegen">${ic('plus')}</button>`:''}</div>`:`<button type="button" class="fs-leeg" data-act="fs-kies">${ic('camera')}<b>Foto maken of kiezen</b><small>${leeg}</small></button>`}<input type="file" id="fs-file" accept="image/*,application/pdf" multiple hidden></div>`; }
+const fsVan=()=>document.querySelector('#layer .fb-scan')?[UI.fb,()=>fbScan(UI.fb)]:[UI.scan,mScan];
+function mScan(){ const F=UI.scan=UI.scan||{files:[],q:'',st:'form'}; const n=F.files.length, ctx=novaCtx();
   if(F.st==='bezig') return modal('Foto <em>inscannen</em>',`<div class="fs"><div class="thumbs sit">${F.files.map(f=>fsFoto(f)).join('')}</div><div class="extract" role="status"><span class="nv-typing" style="display:inline-flex;vertical-align:middle"><i></i><i></i><i></i></span> <b>Nova leest ${n===1?'de foto':`${n} foto's`}</b> en zet een voorstel klaar. Dat duurt meestal minder dan een minuut.</div></div>`,`<button class="btn" data-act="fs-terug">Stoppen</button>`);
   if(F.st==='klaar'){ const L=F.res.voorstellen||[], open=L.filter(p=>p.st!=='ok'), bew=open.find(p=>p.bew); const een=open.length===1?open[0]:null, bezig=L.some(p=>p.st==='bezig');
     const kaart=p=>`<div class="prop ${p.st==='ok'?'done':''}"><div class="ph2">${ic('spark')}<span>${p.st==='ok'?'Uitgevoerd':p.bew?'Voorstel aanpassen':'Dit gaat Nova doen'+(p.aangepast?', door jou aangepast':'')}</span>${!p.st&&!bew&&(p.velden||[]).length?`<button class="btn xs" data-act="nvp-open" data-id="${esc(p.id)}" ${bezig?'disabled':''}>${ic('pen')}Aanpassen</button>`:''}</div><div class="pb">${p.bew?nvpForm(p):`<ul>${p.changes.map(fsRegel).join('')}</ul>${nvpMelding(p)}`}${p.gevolg?`<div><span class="k">Let op</span><div>${esc(p.gevolg)}</div></div>`:''}</div>${!een&&!bew&&p.st!=='ok'?`<div class="pf"><button class="btn sm pri" data-act="fs-doe" data-id="${esc(p.id)}" ${bezig?'disabled':''}>${ic('check')}${p.st==='bezig'?'Bezig…':'Uitvoeren'}</button></div>`:''}</div>`;
@@ -10422,13 +10686,13 @@ function mScan(){ const F=UI.scan=UI.scan||{files:[],q:'',st:'form'}; const n=F.
       ${L.length?'<small class="muted">Controleer namen, bedragen en datums met de foto. Een typfout herstel je zelf met Aanpassen; moet Nova iets heel anders doen, kies dan Instructie aanpassen.</small>':S.prefs.novaMode==='advies'?`<div class="alert info">${ic('spark')}<div class="grow">Nova staat bij Instellingen op Alleen adviseren en voert daarom niets uit.</div></div>`:''}</div>`,
       bew?nvpKnoppen(bew):`<button class="btn" data-act="fs-terug" ${bezig?'disabled':''}>Instructie aanpassen</button>${een?`<button class="btn pri" data-act="fs-doe" data-id="${esc(een.id)}" ${bezig?'disabled':''}>${ic('check')}${bezig?'Bezig met uitvoeren…':'Uitvoeren'}</button>`:''}`); }
   modal('Foto <em>inscannen</em>',`<div class="fs">${OSB.ai?'':`<div class="alert warn">${ic('alert')}<div class="grow">Nova heeft nog geen AI-sleutel en kan nu geen foto's lezen.</div></div>`}
-    <div class="dropz fs-drop">${n?`<div class="thumbs sit">${F.files.map((f,i)=>fsFoto(f,i,true)).join('')}${n<FS_MAX?`<button type="button" class="ph-add" data-act="fs-kies" aria-label="Nog een foto toevoegen">${ic('plus')}</button>`:''}</div>`:`<button type="button" class="fs-leeg" data-act="fs-kies">${ic('camera')}<b>Foto maken of kiezen</b><small>Factuur, werkbon, visitekaartje of bon. Slepen, plakken of een pdf kan ook.</small></button>`}${input}</div>${fsKlein(F)}
+    ${fsDrop(F,'Factuur, werkbon, visitekaartje of bon. Slepen, plakken of een pdf kan ook.')}${fsKlein(F)}
     <div class="f"><label for="fs-q">Wat moet Nova hiermee doen?</label><textarea class="in" id="fs-q" rows="4" maxlength="4000" placeholder="Bijv. maak deze klant als nieuwe klant aan in het systeem en maak er een project van dat klaar is.">${esc(F.q)}</textarea></div>
     <div class="fs-vb" role="group" aria-label="Voorbeelden van een instructie">${FS_VB.map(([l],i)=>`<button type="button" class="btn xs" data-act="fs-vb" data-i="${i}">${esc(l)}</button>`).join('')}</div>
     ${F.err?`<div class="alert bad" role="alert">${ic('alert')}<div class="grow">${esc(F.err)}</div></div>`:''}
     <small class="muted">${ctx?`Met "dit project" bedoel je ${esc(ctx.p.naam)}. `:''}Je ziet eerst wat Nova gaat doen. Er verandert pas iets als je op Uitvoeren drukt.</small></div>`,
     `<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="fs-go" ${OSB.ai?'':'disabled'}>${ic('spark')}Laat Nova het uitwerken</button>`); }
-async function fsAdd(files){ const F=UI.scan; if(!F||F.st!=='form') return; const goed=[...files].filter(f=>/^image\//.test(f.type)||f.type==='application/pdf'); if(!goed.length) return toast('Kies een foto of een pdf.','warn');
+async function fsAdd(files){ const [F,toon]=fsVan(); if(!F||F.st!=='form') return; const goed=[...files].filter(f=>/^image\//.test(f.type)||f.type==='application/pdf'); if(!goed.length) return toast('Kies een foto of een pdf.','warn');
   const rest=FS_MAX-F.files.length; if(goed.length>rest) toast(`Er kunnen ${FS_MAX} foto's of pdf's tegelijk mee.`,'warn');
   for(const f of goed.slice(0,Math.max(0,rest))){
     if(f.type==='application/pdf'){ if(f.size>8e6||F.files.reduce((n,x)=>n+(x.blob?x.blob.size:0),f.size)>10e6){ toast(`${esc(f.name)} is te groot (een pdf hooguit 8 MB, samen 10 MB).`,'warn'); continue; } /* de server neemt 8 MB per bestand en 16 MB per verzoek aan */ F.files.push({naam:f.name,type:f.type,blob:f}); continue; }
@@ -10437,7 +10701,7 @@ async function fsAdd(files){ const F=UI.scan; if(!F||F.st!=='form') return; cons
     F.files.push({naam:'',type:'image/jpeg',src,klein}); }
   /* foto's van een telefoon heten allemaal hetzelfde; een eigen naam houdt ze in het dossier uit elkaar */
   const t=new Date(), z=x=>String(x).padStart(2,'0'); F.files.forEach((f,i)=>{ if(!f.naam) f.naam=`Scan ${TODAY.split('-').reverse().join('-')} ${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}-${i+1}.jpg`; });
-  F.err=''; F.urls=null; if(document.querySelector('#layer .fs')) mScan(); }
+  F.err=''; F.urls=null; if(document.querySelector('#layer .fs')&&fsVan()[0]===F) toon(); }
 async function fsGo(){ const F=UI.scan; if(!F||F.st!=='form') return; F.q=($('#fs-q')||{value:F.q}).value.trim();
   if(!F.files.length||!F.q){ F.err=F.files.length?'Schrijf erbij wat Nova met de foto moet doen.':'Kies eerst een foto of pdf.'; mScan(); if(F.files.length) $('#fs-q').focus(); return; }
   const nr=F.nr=(F.nr||0)+1; F.err=''; F.st='bezig'; mScan();
@@ -10456,10 +10720,10 @@ async function fsDoe(id){ const F=UI.scan, L=(F&&F.res&&F.res.voorstellen)||[], 
     if(d) go('project-'+d.id.toLowerCase()); else if(r.klant&&klMag()) go(klVanUrl(r.klant)?klUrl(klVanUrl(r.klant)):'klanten'); else render();
     toast(d?`Uitgevoerd: ${esc(d.naam)} (${d.id}) staat in het systeem, met de foto bij de documenten.`:'Uitgevoerd door Nova.'); }
   catch(err){ p.st=undefined; F.err=err.message||'Uitvoeren lukte niet.'; if(document.querySelector('#layer .fs')) mScan(); else toast(esc(F.err),'warn'); } }
-document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act^="fs-"]'); if(!el) return; e.preventDefault(); e.stopPropagation(); const a=el.dataset.act, F=UI.scan;
+document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act^="fs-"]'); if(!el) return; e.preventDefault(); e.stopPropagation(); const a=el.dataset.act, [F,toon]=fsVan();
   if(a==='fs-open'){ closeMenus(); return mScan(); } if(!F) return;
   if(a==='fs-kies') return $('#fs-file').click();
-  if(a==='fs-weg'){ F.files.splice(+el.dataset.i,1); F.urls=null; return mScan(); }
+  if(a==='fs-weg'){ F.files.splice(+el.dataset.i,1); F.urls=null; return toon(); }
   if(a==='fs-vb'){ F.q=FS_VB[+el.dataset.i][1]; F.err=''; const t=$('#fs-q'); t.value=F.q; t.focus(); t.setSelectionRange(F.q.length,F.q.length); return; }
   if(a==='fs-go') return void fsGo();
   if(a==='fs-doe') return void fsDoe(el.dataset.id);

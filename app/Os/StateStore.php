@@ -43,15 +43,16 @@ final class StateStore
     }
 
     /**
-     * Alles wat deze gebruiker ziet, als [pad, json]-paren.
+     * Alles wat deze gebruiker ziet, als [pad, json]-paren. $layout is de indeling van het tabblad dat het vraagt (null: de
+     * server zelf): soorten die dat tabblad niet kent, gaan niet mee.
      *
      * @return array{rev: int, rows: list<array{0: string, 1: string}>}
      */
-    public function snapshot(User $user): array
+    public function snapshot(User $user, ?int $layout = null): array
     {
         $rev = $this->rev();
 
-        return ['rev' => $rev, 'rows' => $this->visibleRows($user, OsRow::query()->whereNotNull('value'))];
+        return ['rev' => $rev, 'rows' => $this->visibleRows($user, $this->known($layout)->whereNotNull('value'))];
     }
 
     /**
@@ -59,11 +60,16 @@ final class StateStore
      *
      * @return array{rev: int, rows: list<array{0: string, 1: ?string}>}
      */
-    public function since(User $user, int $since): array
+    public function since(User $user, int $since, ?int $layout = null): array
     {
         $rev = $this->rev();
 
-        return ['rev' => $rev, 'rows' => $this->visibleRows($user, OsRow::query()->where('rev', '>', $since)->where('rev', '<=', $rev), true)];
+        return ['rev' => $rev, 'rows' => $this->visibleRows($user, $this->known($layout)->where('rev', '>', $since)->where('rev', '<=', $rev), true)];
+    }
+
+    private function known(?int $layout)
+    {
+        return OsRow::query()->whereNotIn('collection', $layout === null ? [] : Layout::unknownTo($layout));
     }
 
     /**
@@ -128,10 +134,15 @@ final class StateStore
             return ['rev' => $this->rev(), 'rejected' => $rejected, 'accounts' => []];
         }
 
-        $rev = DB::transaction(function () use ($user, $accepted) {
+        $rev = DB::transaction(function () use ($user, &$accepted, &$rejected) {
             DB::table(Space::table('os_meta'))->insertOrIgnore(['id' => 1, 'rev' => 0]);
             $rev = (int) DB::table(Space::table('os_meta'))->where('id', 1)->lockForUpdate()->value('rev') + 1;
             DB::table(Space::table('os_meta'))->where('id', 1)->update(['rev' => $rev]);
+
+            foreach ($this->takenNumbers($accepted) as $path) {
+                unset($accepted[$path]);
+                $rejected[] = $path;
+            }
 
             $now = now();
             $rows = [];
@@ -165,6 +176,25 @@ final class StateStore
         app(Outbox::class)->collect($user, $accepted);
 
         return ['rev' => $rev, 'rejected' => $rejected, 'accounts' => $accounts];
+    }
+
+    /**
+     * Nieuwe facturatiebonnen met een nummer dat een collega net eerder uitgaf (elke bon heeft een eigen uid). Die van de
+     * collega blijft staan; het scherm krijgt de regel terug en neemt het volgende nummer. Hoort binnen de vergrendeling.
+     *
+     * @param  array<string, array{0: ?string, 1: ?string}>  $accepted
+     * @return list<string>
+     */
+    private function takenNumbers(array $accepted): array
+    {
+        $slips = array_filter($accepted, fn ($row, $path) => $row[1] !== null && str_starts_with($path, 'fbons/') && $path !== 'fbons/#order', ARRAY_FILTER_USE_BOTH);
+        if (! $slips) {
+            return [];
+        }
+        $uid = fn (?string $json) => json_decode((string) $json, true)['uid'] ?? null;
+        $stored = OsRow::query()->whereIn('path', array_keys($slips))->whereNotNull('value')->lockForUpdate()->pluck('value', 'path');
+
+        return $stored->filter(fn ($value, $path) => $uid($value) !== $uid($slips[$path][1]))->keys()->all();
     }
 
     /**

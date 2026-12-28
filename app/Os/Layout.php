@@ -44,6 +44,17 @@ final class Layout
         return self::get()['perUser'];
     }
 
+    /**
+     * Soorten gegevens die een tabblad met deze indeling nog niet kent ("sinds" in layout.json). Een tabblad dat ze toch zou
+     * krijgen, ziet ze als weggehaald en wist ze bij zijn volgende opslag. Zonder nummer is het de app van vóór 28 december 2026.
+     *
+     * @return list<string>
+     */
+    public static function unknownTo(int $version): array
+    {
+        return array_keys(array_filter(self::get()['sinds'] ?? [], fn (int $since) => $since > $version));
+    }
+
     /** De collectie waar een pad bij hoort, zoals die in os_rows.collection staat. */
     public static function collectionOf(string $path): string
     {

@@ -21,7 +21,8 @@ const MK_HEAD = MEEKIJKEN ? { 'X-Meekijken': MEEKIJKEN.person } : {};
 /* Elke aanroep zegt met welk account dit tabblad is geopend. Is de sessie intussen van een ander account (de demo geopend of verlaten,
    in de demo van rol gewisseld, in een ander tabblad anders ingelogd), dan weigert de server en laadt het tabblad opnieuw: zo komt er
    nooit iets van het ene account of de ene omgeving in de andere terecht. */
-const SES_HEAD = BOOT.sessie ? { 'X-Os-Sessie': String(BOOT.sessie) } : {};
+/* En met welke indeling (layout.json) het werkt: een tabblad met een oudere app krijgt geen soorten gegevens die het niet kent. */
+const SES_HEAD = { 'X-Os-Indeling': String(LAYOUT.versie), ...(BOOT.sessie ? { 'X-Os-Sessie': String(BOOT.sessie) } : {}) };
 let SWITCHED = false;
 
 let SERVER = new Map(); // pad -> JSON zoals de server hem heeft (canoniek, door JSON.stringify)
@@ -447,6 +448,21 @@ export async function pull() {
         if (failures) { failures = 0; status(''); }
     } catch (e) {
         if (e.message !== 'sessie') status('Geen verbinding met de server. Je wijzigingen worden bewaard zodra die terug is.', true);
+    }
+}
+
+/**
+ * Meteen bijwerken met wat collega's deden, ook met een venster open. Voor een handeling die een nieuw nummer uitgeeft of die
+ * na lang invullen pas opslaat: anders krijgen twee facturen hetzelfde nummer en blijft alleen de laatste over.
+ * Objecten uit de staat kunnen hierna vervangen zijn: zoek ze opnieuw op. Geeft false als de server niet te bereiken is.
+ */
+export async function sync() {
+    await flush();
+    try {
+        ingest(await api(BOOT.urls.pull + '?since=' + REV));
+        return true;
+    } catch (e) {
+        return false;
     }
 }
 

@@ -45,7 +45,7 @@ function hoek(o) {
 
 const rij = (l, v) => v == null || v === '' ? '' : `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`;
 
-/* Het document. d = { aan:{naam,regels,mail}, titel, label, meta:[[label,html]], kv:[[label,html]], body, noot, voet:[regels rechts] }
+/* Het document. d = { aan:{naam,regels,mail,mist (als de naam nog leeg is)}, titel, label, meta:[[label,html]], kv:[[label,html]], body, noot, voet:[regels rechts], dicht (veel gegevens: krapper, zodat het op één pagina past) }
    Waarden in meta en kv zijn html: de aanroeper zet er esc() omheen. */
 export function doc(o, d) {
   d = d || {};
@@ -55,9 +55,9 @@ export function doc(o, d) {
   const v2 = [o.mail, o.web, o.tel].filter(Boolean);
   const vr = [o.iban && 'IBAN ' + o.iban, ...(d.voet || [])].filter(Boolean);
   const sp = '<tr><td><div class="hs-sp"></div></td></tr>';
-  return `<article class="hs" style="--hs-a:${o.accent};--hs-d:${o.donker}">${hoek(o)}<table class="hs-pg" role="presentation"><thead>${sp}</thead><tfoot>${sp}</tfoot><tbody><tr><td><div class="hs-vel">`
+  return `<article class="hs${d.dicht ? ' hs-dicht' : ''}" style="--hs-a:${o.accent};--hs-d:${o.donker}">${hoek(o)}<table class="hs-pg" role="presentation"><thead>${sp}</thead><tfoot>${sp}</tfoot><tbody><tr><td><div class="hs-vel">`
     + `<header class="hs-kop">${logo(o)}</header>`
-    + `<address class="hs-aan"><b>${esc(aan.naam || '')}</b>${(aan.regels || []).filter(Boolean).map(r => `<span>${esc(r)}</span>`).join('')}${aan.mail ? `<small>${esc(aan.mail)}</small>` : ''}</address>`
+    + `<address class="hs-aan"><b>${aan.naam ? esc(aan.naam) : aan.mist ? `<span class="hs-miss">${esc(aan.mist)}</span>` : ''}</b>${(aan.regels || []).filter(Boolean).map(r => `<span>${esc(r)}</span>`).join('')}${aan.mail ? `<small>${esc(aan.mail)}</small>` : ''}</address>`
     + `<div class="hs-titel"><h1>${esc(d.titel || 'Document')}${d.label ? `<em>${esc(d.label)}</em>` : ''}</h1><b>${esc(o.naam)}</b></div>`
     + `<div class="hs-meta"><dl>${(d.meta || []).map(([l, v]) => rij(l + ':', v)).join('')}</dl><div class="hs-van">${adres.map(r => `<span>${esc(r)}</span>`).join('')}</div></div>`
     + ((d.kv || []).some(([, v]) => v) ? `<dl class="hs-kv hs-kv-top">${d.kv.map(([l, v]) => rij(l, v)).join('')}</dl>` : '<hr class="hs-hr">')
@@ -68,9 +68,11 @@ export function doc(o, d) {
 }
 
 /* tabel met regels en de optelling eronder; bedragen zijn al opgemaakt.
-   t = { regels:[{t,sub,bedrag}], totalen:[[label,bedrag]], totaal:[label,bedrag] } */
+   Heeft een regel een aantal (n, met p = de prijs per stuk), dan krijgt de tabel daar kolommen voor; op een smal vel staat het onder de omschrijving.
+   t = { regels:[{t,sub,n,p,bedrag}], totalen:[[label,bedrag]], totaal:[label,bedrag] } */
 export function tabel(t) {
-  return `<table class="hs-t"><thead><tr><th>Omschrijving</th><th class="r">Bedrag</th></tr></thead><tbody>${(t.regels || []).map(r => `<tr><td><b>${esc(r.t)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</td><td class="r"><b>${esc(r.bedrag)}</b></td></tr>`).join('')}</tbody></table>`
+  const n = (t.regels || []).some(r => r.n);
+  return `<table class="hs-t"><thead><tr><th>Omschrijving</th>${n ? '<th class="r hs-n">Aantal</th><th class="r hs-n">Prijs</th>' : ''}<th class="r">Bedrag</th></tr></thead><tbody>${(t.regels || []).map(r => `<tr><td><b>${esc(r.t)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}${r.n ? `<small class="hs-ns">${esc(r.n)} × ${esc(r.p)}</small>` : ''}</td>${n ? `<td class="r hs-n">${esc(r.n || '')}</td><td class="r hs-n">${esc(r.p || '')}</td>` : ''}<td class="r"><b>${esc(r.bedrag)}</b></td></tr>`).join('')}</tbody></table>`
     + `<div class="hs-tot">${(t.totalen || []).map(([l, v]) => `<div><span>${esc(l)}</span><span>${esc(v)}</span></div>`).join('')}${t.totaal ? `<div class="tot"><span>${esc(t.totaal[0])}</span><span>${esc(t.totaal[1])}</span></div>` : ''}</div>`;
 }
 
@@ -120,11 +122,12 @@ export function tekst(txt, v, mark) {
   return { titel, html: `<div class="hs-tx">${html}</div>`, miss };
 }
 
-/* afdrukken of opslaan als pdf: alleen het document, zonder marges van de browser (de hoek loopt tot de rand) */
-export function print() {
+/* afdrukken of opslaan als pdf: alleen het document, zonder marges van de browser (de hoek loopt tot de rand); titel wordt de bestandsnaam van de pdf */
+export function print(titel) {
+  const was = document.title; if (titel) document.title = titel;
   const st = document.createElement('style'); st.textContent = '@page{size:A4;margin:0}'; document.head.appendChild(st);
   document.documentElement.classList.add('printing-hs');
-  const klaar = () => { document.documentElement.classList.remove('printing-hs'); st.remove(); removeEventListener('afterprint', klaar); };
+  const klaar = () => { document.documentElement.classList.remove('printing-hs'); st.remove(); if (titel && document.title === titel) document.title = was; removeEventListener('afterprint', klaar); };
   addEventListener('afterprint', klaar);
   try { window.print(); } catch (_) { klaar(); return false; }
   setTimeout(klaar, 60000);

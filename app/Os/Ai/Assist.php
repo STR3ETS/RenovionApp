@@ -14,6 +14,7 @@ use App\Models\User;
  *  - offer():   de toon van alle tekstblokken van een offerte (persoonlijker, je-vorm ...)
  *  - scan():    een offerte nalopen: taalfouten en wat niet klopt met de begroting
  *  - receipt(): een bon of inkoopfactuur lezen (foto of pdf)
+ *  - slip():    een papieren facturatiebon lezen, als begin van een facturatiebon van Renovion Groep
  */
 final class Assist
 {
@@ -175,6 +176,77 @@ final class Assist
             [$file, ['type' => 'text', 'text' => "Project: {$p['naam']}\nHoofdstukken van de begroting:\n".($chapters ?: '(geen)')."\n\nLees deze bon of factuur uit."]],
             $schema, 3000,
         );
+    }
+
+    /**
+     * "Facturatiebon inscannen" in een dossier (28 december 2026): een papieren facturatiebon van een opdrachtgever lezen als begin van
+     * een facturatiebon van Renovion Groep voor de onderaannemer. Voor wie hij is, vult de medewerker zelf in.
+     *
+     * @param  list<array{type: string, data: string}>  $files
+     * @return array{soort: string, betreft: string, regels: list<array{omschrijving: string, aantal: ?float, eenheid: string, bedrag: float}>, totaal_excl: ?float, totale_opdracht: ?float, reeds_gefactureerd: ?float, bonnummer: string, werkadres: string, kenmerken: list<array{label: string, waarde: string}>, opmerkingen: string, op_naam_van: string, twijfel: string}
+     */
+    public function slip(User $user, string $projectId, array $files): array
+    {
+        $p = $this->project($user, $projectId);
+        $content = array_map(fn ($f) => $f['type'] === 'application/pdf'
+            ? ['type' => 'document', 'source' => ['type' => 'base64', 'mediaType' => 'application/pdf', 'data' => $f['data']]]
+            : ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => $f['type'], 'data' => $f['data']]], $files);
+        $content[] = ['type' => 'text', 'text' => "Project in ons systeem: {$p['naam']}\n\nLees deze bon uit."];
+
+        $num = ['type' => ['number', 'null']];
+        $text = ['type' => 'string'];
+        $schema = ['type' => 'object', 'properties' => [
+            'soort' => ['type' => 'string', 'enum' => ['bon', 'factuur', 'anders'], 'description' => 'bon: facturatiebon, werkbon, opdrachtbon of inkooporder waarop gefactureerd mag worden. factuur: een echte factuur of kassabon. anders: iets anders'],
+            'betreft' => $text + ['description' => 'Korte omschrijving van het werk, bijv. "Stucwerk week 17"'],
+            'regels' => ['type' => 'array', 'description' => 'Elke regel op de bon, in de volgorde van het document', 'items' => ['type' => 'object', 'properties' => [
+                'omschrijving' => $text, 'aantal' => $num + ['description' => 'Aantal zoals het er staat, anders null'], 'eenheid' => $text + ['description' => 'uur, m², stuks, post ...; leeg als het er niet staat'],
+                'bedrag' => ['type' => 'number', 'description' => 'Totaal van deze regel excl. btw'],
+            ], 'required' => ['omschrijving', 'aantal', 'eenheid', 'bedrag'], 'additionalProperties' => false]],
+            'totaal_excl' => $num + ['description' => 'Het totaal excl. btw van deze bon (nu te factureren), zoals het er staat'],
+            'totale_opdracht' => $num + ['description' => 'De totale opdracht, als dat er staat'],
+            'reeds_gefactureerd' => $num + ['description' => 'Wat eerder al gefactureerd is, als dat er staat'],
+            'bonnummer' => $text + ['description' => 'Het nummer van deze bon; leeg als het er niet staat'],
+            'werkadres' => $text + ['description' => 'Adres waar het werk is, met postcode en plaats; leeg als het er niet staat'],
+            'kenmerken' => ['type' => 'array', 'description' => 'Overige nummers en gegevens van het werk, zoals werknummer en inkoopordernummer. Niet: bonnummer, werkadres, datum, contactpersoon, en geen adressen, telefoonnummers, KvK- of btw-nummers van de bedrijven op de bon', 'items' => ['type' => 'object', 'properties' => [
+                'label' => $text + ['description' => 'Kort, zoals het op de bon staat, bijv. "Werknummer"'], 'waarde' => $text,
+            ], 'required' => ['label', 'waarde'], 'additionalProperties' => false]],
+            'opmerkingen' => $text + ['description' => 'Wat er bij opmerkingen staat over het werk; leeg als er niets staat'],
+            'op_naam_van' => $text + ['description' => 'Het bedrijf waarvoor de bon volgens het document is ("voor"); leeg als het er niet staat'],
+            'twijfel' => $text + ['description' => 'Wat slecht leesbaar of onzeker was, in gewone woorden; leeg als alles duidelijk is'],
+        ], 'required' => ['soort', 'betreft', 'regels', 'totaal_excl', 'totale_opdracht', 'reeds_gefactureerd', 'bonnummer', 'werkadres', 'kenmerken', 'opmerkingen', 'op_naam_van', 'twijfel'], 'additionalProperties' => false];
+
+        return self::cleanSlip($this->ask(
+            self::STYLE.' Je leest een facturatiebon: een papier waarop staat wat een onderaannemer mag factureren. Wij maken er onze eigen facturatiebon van. '
+            .'Neem alleen over wat er echt staat en houd bedragen, aantallen en nummers precies aan. Bedragen zijn excl. btw; staat er alleen een bedrag incl. btw, reken het dan terug met het btw-percentage op het document en zeg dat bij twijfel. '
+            .'Subtotalen, btw en totalen zijn geen regels. Handgeschreven aantekeningen noem je bij twijfel.',
+            $content, $schema, 4000,
+        ));
+    }
+
+    /** Wat de AI van de bon las, in vaste vorm: afgekapt, bedragen op centen en zonder lege kenmerken. */
+    public static function cleanSlip(array $data): array
+    {
+        $clean = fn ($v, int $max) => mb_substr(trim((string) preg_replace('/\s+/u', ' ', is_scalar($v) ? (string) $v : '')), 0, $max);
+        $money = fn ($v) => is_numeric($v) ? round((float) $v, 2) : null;
+        $lines = [];
+        foreach (array_slice(array_filter((array) ($data['regels'] ?? []), 'is_array'), 0, 60) as $r) {
+            $lines[] = ['omschrijving' => $clean($r['omschrijving'] ?? '', 300), 'aantal' => is_numeric($r['aantal'] ?? null) ? (float) $r['aantal'] : null,
+                'eenheid' => $clean($r['eenheid'] ?? '', 20), 'bedrag' => $money($r['bedrag'] ?? null) ?? 0.0];
+        }
+        $refs = [];
+        foreach (array_slice(array_filter((array) ($data['kenmerken'] ?? []), 'is_array'), 0, 10) as $k) {
+            if (($value = $clean($k['waarde'] ?? '', 200)) !== '') {
+                $refs[] = ['label' => rtrim($clean($k['label'] ?? '', 40), ': ') ?: 'Kenmerk', 'waarde' => $value];
+            }
+        }
+
+        return [
+            'soort' => in_array($data['soort'] ?? '', ['bon', 'factuur'], true) ? $data['soort'] : 'anders',
+            'betreft' => $clean($data['betreft'] ?? '', 200), 'regels' => $lines, 'totaal_excl' => $money($data['totaal_excl'] ?? null),
+            'totale_opdracht' => $money($data['totale_opdracht'] ?? null), 'reeds_gefactureerd' => $money($data['reeds_gefactureerd'] ?? null),
+            'bonnummer' => $clean($data['bonnummer'] ?? '', 40), 'werkadres' => $clean($data['werkadres'] ?? '', 200), 'kenmerken' => $refs,
+            'opmerkingen' => $clean($data['opmerkingen'] ?? '', 600), 'op_naam_van' => $clean($data['op_naam_van'] ?? '', 120), 'twijfel' => $clean($data['twijfel'] ?? '', 600),
+        ];
     }
 
     /**

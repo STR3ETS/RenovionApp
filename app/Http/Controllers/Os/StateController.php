@@ -22,7 +22,7 @@ class StateController extends Controller
     public function show(Request $request): JsonResponse
     {
         $this->store->ensureInstalled();
-        $snapshot = $this->store->snapshot($request->user());
+        $snapshot = $this->store->snapshot($request->user(), (int) $request->header('X-Os-Indeling', '1'));
 
         return response()->json([
             'rev' => $snapshot['rev'],
@@ -35,7 +35,7 @@ class StateController extends Controller
     {
         $since = max(0, (int) $request->query('since', 0));
 
-        return response()->json($this->store->since($request->user(), $since))->header('Cache-Control', 'no-store');
+        return response()->json($this->store->since($request->user(), $since, (int) $request->header('X-Os-Indeling', '1')))->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -75,7 +75,7 @@ class StateController extends Controller
         // Meekijken met een klant is alleen kijken: niets opslaan, en de app zet alles terug zoals het op de server staat.
         if ($request->attributes->has('meekijken')) {
             $paths = array_map(fn ($change) => (string) $change[0], $data['changes']);
-            $pulled = $this->store->since($request->user(), (int) $data['since']);
+            $pulled = $this->store->since($request->user(), (int) $data['since'], (int) $request->header('X-Os-Indeling', '1'));
 
             return response()->json([
                 'rev' => $pulled['rev'],
@@ -88,7 +88,7 @@ class StateController extends Controller
         }
 
         $result = $this->store->apply($request->user(), $data['changes']);
-        $pulled = $this->store->since($request->user(), (int) $data['since']);
+        $pulled = $this->store->since($request->user(), (int) $data['since'], (int) $request->header('X-Os-Indeling', '1'));
 
         return response()->json([
             'rev' => $pulled['rev'],

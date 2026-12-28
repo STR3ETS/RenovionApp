@@ -229,6 +229,21 @@ class AiController extends Controller
         return $this->assist(fn () => $assist->receipt($request->user(), $data['project'], $data['type'], $data['data']));
     }
 
+    /** Facturatiebon inscannen in een dossier: Nova leest de papieren bon; de medewerker maakt er een facturatiebon van Renovion Groep van. */
+    public function slip(Request $request, Assist $assist): JsonResponse
+    {
+        abort_if($request->user()->isExternal(), 403);
+        $data = $request->validate([
+            'project' => ['required', 'string', 'max:40'],
+            'bestanden' => ['required', 'array', 'min:1', 'max:'.self::SCAN_MAX],
+            'bestanden.*.type' => ['required', 'in:image/jpeg,image/png,image/webp,image/gif,application/pdf'],
+            'bestanden.*.data' => ['required', 'string', 'max:14000000'],
+        ]);
+        @set_time_limit(240);
+
+        return $this->assist(fn () => $assist->slip($request->user(), $data['project'], array_map(fn ($f) => ['type' => $f['type'], 'data' => $f['data']], $data['bestanden'])));
+    }
+
     /** Nova zet een begroting of offerte (pdf, foto of tekst) om naar regels voor de begrotingstool. */
     public function budget(Request $request, Assist $assist): JsonResponse
     {
@@ -259,6 +274,6 @@ class AiController extends Controller
     /** Wat er sinds de stand van de app veranderde, zodat het scherm meteen bijwerkt. */
     private function rowsSince(Request $request): array
     {
-        return app(StateStore::class)->since($request->user(), max(0, (int) $request->input('since', 0)));
+        return app(StateStore::class)->since($request->user(), max(0, (int) $request->input('since', 0)), (int) $request->header('X-Os-Indeling', '1'));
     }
 }

@@ -4,10 +4,13 @@ namespace App\Os;
 
 use App\Enums\UserRole;
 use App\Mail\OutboxMail;
+use App\Models\OsFile;
 use App\Models\OsRow;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**

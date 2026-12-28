@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Os\Ai\ActionException;
 use App\Os\Ai\Actions;
 use App\Os\Ai\Agents;
+use App\Os\Ai\Assist;
 use App\Os\Ai\ReadTools;
 use App\Os\Ai\Signals;
 use App\Os\Ai\StateReader;
@@ -362,6 +363,37 @@ class OsAiTest extends TestCase
         $this->actingAs($partner)->postJson('/os/nova/begroting', ['project' => 'PD-1', 'tekst' => 'Tegelwerk 24 m²'])->assertForbidden();
         $this->actingAs($this->admin)->postJson('/os/nova/begroting', ['project' => 'PD-1'])->assertUnprocessable();
         $this->actingAs($this->admin)->postJson('/os/nova/begroting', ['project' => 'PD-1', 'tekst' => 'Tegelwerk 24 m²'])->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'ANTHROPIC_API_KEY'));
+    }
+
+    public function test_facturatiebon_inscannen_alleen_voor_kantoor_en_eerlijk_zonder_sleutel(): void
+    {
+        config(['services.anthropic.key' => null]);
+        $url = '/os/nova/facturatiebon';
+        $foto = ['type' => 'image/jpeg', 'data' => 'eA=='];
+
+        foreach ([UserRole::Onderaannemer, UserRole::Klant] as $role) {
+            $this->actingAs(User::factory()->create(['role' => $role]))->postJson($url, ['project' => 'PD-1', 'bestanden' => [$foto]])->assertForbidden();
+        }
+        $this->actingAs($this->admin)->postJson($url, ['project' => 'PD-1', 'bestanden' => []])->assertUnprocessable();
+        $this->actingAs($this->admin)->postJson($url, ['project' => 'PD-1', 'bestanden' => [['type' => 'text/html', 'data' => 'x']]])->assertUnprocessable();
+        $this->actingAs($this->admin)->postJson($url, ['project' => 'PD-1', 'bestanden' => array_fill(0, 7, $foto)])->assertUnprocessable();
+        $this->actingAs($this->admin)->postJson($url, ['project' => 'PD-1', 'bestanden' => [$foto]])->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'ANTHROPIC_API_KEY'));
+    }
+
+    public function test_wat_nova_van_een_facturatiebon_leest_komt_in_vaste_vorm_terug(): void
+    {
+        $r = Assist::cleanSlip(['soort' => 'bon', 'betreft' => " Stucwerk\n week 17 ", 'totaal_excl' => 3099.8, 'totale_opdracht' => '5000', 'reeds_gefactureerd' => 'geen', 'bonnummer' => ' O26-0127 ', 'op_naam_van' => 'Stucstar', 'twijfel' => '',
+            'regels' => [['omschrijving' => 'Stucwerk', 'aantal' => 80, 'eenheid' => 'uur', 'bedrag' => 2880.004], 'onzin', ['omschrijving' => 'Parkeren', 'aantal' => null, 'eenheid' => '', 'bedrag' => 219.8]],
+            'kenmerken' => [['label' => 'Werknummer:', 'waarde' => '250670'], ['label' => 'Inkooporder', 'waarde' => ' '], ['label' => '', 'waarde' => 'X1']]]);
+
+        $this->assertSame(['Stucwerk week 17', 'O26-0127', ''], [$r['betreft'], $r['bonnummer'], $r['werkadres']]);
+        $this->assertCount(2, $r['regels']);
+        $this->assertSame([80.0, 2880.0], [$r['regels'][0]['aantal'], $r['regels'][0]['bedrag']]);
+        $this->assertNull($r['regels'][1]['aantal']);
+        $this->assertSame([5000.0, null], [$r['totale_opdracht'], $r['reeds_gefactureerd']]);
+        $this->assertSame([['label' => 'Werknummer', 'waarde' => '250670'], ['label' => 'Kenmerk', 'waarde' => 'X1']], $r['kenmerken']);
+        $this->assertSame('anders', Assist::cleanSlip([])['soort']);
+        $this->assertArrayNotHasKey('aan', $r, 'voor wie de bon is, vult een medewerker in');
     }
 
     /** Een nieuwe klant met een project dat al klaar is, zoals Nova het van een foto van een papieren factuur maakt. */

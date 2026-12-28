@@ -73,11 +73,11 @@ final class PartnerScope
             }
         }
 
-        // Ook het project van een overeenkomst per klus en van een factuur die Renovion voor hem koppelde
+        // Ook het project van een overeenkomst per klus, van een factuur die Renovion voor hem koppelde en van een facturatiebon die hij kreeg
         if ($sid) {
-            foreach (OsRow::query()->whereIn('collection', ['pdocs', 'subInv'])->whereNotNull('value')->where('path', 'not like', '%/#order')->pluck('value') as $json) {
+            foreach (OsRow::query()->whereIn('collection', ['pdocs', 'subInv', 'fbons'])->whereNotNull('value')->where('path', 'not like', '%/#order')->pluck('value') as $json) {
                 $x = Json::decode($json);
-                if (is_object($x) && ($x->sid ?? null) === $sid && ($x->status ?? null) !== 'ingetrokken') {
+                if (is_object($x) && ($x->sid ?? null) === $sid && ! in_array($x->status ?? null, ['ingetrokken', 'concept'], true)) {
                     $pids[] = (string) ($x->pid ?? '');
                 }
             }
@@ -119,6 +119,7 @@ final class PartnerScope
                 'partnerBesch', 'partnerVragen', 'partnerFact' => $this->ownKeys($collection, $scope['sid']),
                 'subInv', 'pdocs' => $this->ownKeys($collection, $scope['sid'], 'sid'),
                 'inkoop' => $this->ownKeys($collection, $scope['sid'], 'bySub'),
+                'fbons' => $this->ownKeys($collection, $scope['sid'], 'sid'),
                 default => [],
             };
             if ($visible === null) {
@@ -140,6 +141,7 @@ final class PartnerScope
             'emps' => $key === $scope['person'] ? $value : Json::encode($this->pick($item, $scope['sid'] && is_object($item) && ($item->sub ?? null) === $scope['sid'] ? [...self::EMP_FIELDS, 'sub', 'certs'] : self::EMP_FIELDS, ['certs' => [], 'afwezig' => []])),
             'subInv', 'pdocs' => $scope['sid'] && is_object($item) && ($item->sid ?? null) === $scope['sid'] ? $value : null,
             'inkoop' => $scope['sid'] && is_object($item) && ($item->bySub ?? null) === $scope['sid'] ? $value : null,
+            'fbons' => ($slip = $this->ownSlip($scope['sid'], $item)) ? Json::encode($slip) : null,
             'partnerBesch', 'partnerVragen', 'partnerFact' => $scope['sid'] && is_object($item) && ($item->sub ?? null) === $scope['sid'] ? $value : null,
             default => null,
         };
@@ -326,6 +328,9 @@ final class PartnerScope
         if (! is_numeric($item->bedrag ?? null) || (float) $item->bedrag <= 0 || $text($item->nr ?? '', 60) === '' || ($pid !== '' && ! in_array($pid, $scope['pids'], true))) {
             return false;
         }
+        // Hoort de factuur bij een facturatiebon, dan ligt het project vast: dat van de bon.
+        $slip = $this->slip($sid, $text($item->fbon ?? '', 40));
+        $pid = $slip ? (string) ($slip->pid ?? '') : $pid;
         $today = now()->toDateString();
         $file = null;
         if (is_object($item->file ?? null)) {
@@ -337,9 +342,34 @@ final class PartnerScope
         return Json::encode(array_filter([
             'id' => $key, 'sid' => $sid, 'pid' => $pid, 'nr' => $text($item->nr, 60), 'd' => $d, 'in' => $today,
             'bedrag' => round((float) $item->bedrag, 2), 'verlegd' => (bool) ($item->verlegd ?? true), 'oms' => $text($item->oms ?? '', 300),
-            'file' => $file ?: null, 'bron' => 'portal', 'st' => 'ingediend',
+            'file' => $file ?: null, 'fbon' => $slip ? (string) $slip->nr : null, 'bron' => 'portal', 'st' => 'ingediend',
             'log' => [['st' => 'ingediend', 'd' => $today, 'door' => $text(Json::get($item, 'log.0.door') ?? '', 120), 'txt' => 'Ingediend via partnerportaal']],
         ], fn ($v) => $v !== null && $v !== ''));
+    }
+
+    /** De facturatiebon met dit nummer, als die naar dit partnerbedrijf is verstuurd. */
+    private function slip(?string $sid, string $nr): ?object
+    {
+        return $nr === '' ? null : $this->ownSlip($sid, Json::decode(OsRow::query()->where('path', 'fbons/'.$nr)->value('value')));
+    }
+
+    /**
+     * Een facturatiebon zoals de partner hem ziet: alleen de zijne en pas als hij verstuurd is, zonder het ingescande origineel
+     * (daar staan de afspraken van Renovion met de opdrachtgever op) en zonder wat kantoor er intern bij houdt.
+     */
+    private function ownSlip(?string $sid, mixed $slip): ?object
+    {
+        if (! $sid || ! is_object($slip) || ($slip->sid ?? null) !== $sid || ($slip->status ?? null) !== 'verzonden') {
+            return null;
+        }
+        $out = clone $slip;
+        // Van een gecorrigeerde bon ziet hij alleen welke datum de vervangen versie had.
+        if (is_array($out->corr ?? null)) {
+            $out->corr = array_map(fn ($c) => (object) ['was' => (object) ['d' => Json::get($c, 'was.d')]], $out->corr);
+        }
+        unset($out->scan, $out->bronNr, $out->door);
+
+        return $out;
     }
 
     /** Een bon die de partner inlevert (ronde 39w): komt ter controle bij de projectleider, op een eigen klus. */
@@ -387,13 +417,13 @@ final class PartnerScope
     /** @return list<string> de sleutels in een eigen collectie die van dit partnerbedrijf zijn */
     private function ownKeys(string $collection, ?string $sid, string $field = 'sub'): array
     {
-        if (! $sid || ! in_array($collection, [...self::OWN, 'subInv', 'pdocs', 'inkoop'], true)) {
+        if (! $sid || ! in_array($collection, [...self::OWN, 'subInv', 'pdocs', 'inkoop', 'fbons'], true)) {
             return [];
         }
         $keys = [];
         foreach (OsRow::query()->where('collection', $collection)->whereNotNull('value')->where('path', 'not like', '%/#order')->get(['path', 'value']) as $row) {
             $x = Json::decode($row->value);
-            if (is_object($x) && ($x->{$field} ?? null) === $sid) {
+            if (is_object($x) && ($x->{$field} ?? null) === $sid && ($collection !== 'fbons' || ($x->status ?? null) === 'verzonden')) {
                 $keys[] = (string) Layout::keyOf($row->path);
             }
         }
