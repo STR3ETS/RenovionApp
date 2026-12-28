@@ -594,6 +594,53 @@ class OsAiTest extends TestCase
         $edit('mailadres', 'info@gmail.com')->assertOk()->assertJsonPath('twijfel', []);
     }
 
+    public function test_een_klant_die_er_al_is_wordt_herkend_en_vergeleken(): void
+    {
+        app(StateStore::class)->apply($this->admin, [
+            ['clients/c8', json_encode(['id' => 'c8', 'naam' => 'HKidder Bouwservice', 'soort' => 'Zakelijk', 'nr' => 'K-1016', 'mail' => 'hrbouw@email.com', 'adres' => 'Teststraat 11', 'postcode' => '1815 LA', 'plaats' => 'Alkmaar', 'btw' => 'NL188309587901'])],
+        ]);
+
+        // zoeken vindt hem ook met de goede naam, en laat zien wat er op de kaart staat en wat niet klopt
+        $tools = new ReadTools(new StateReader($this->admin), now()->toDateString());
+        foreach (['HRidder Bouwservice', 'HRidder'] as $term) {
+            $found = $tools->run('zoeken', ['zoekterm' => $term]);
+            $this->assertStringContainsString('klant c8: HKidder Bouwservice', $found);
+            $this->assertStringContainsString('lijkt op "'.$term.'"', $found);
+            $this->assertStringContainsString('Teststraat 11, 1815 LA Alkmaar', $found);
+            $this->assertStringContainsString('btw NL188309587901 [klopt niet', $found);
+        }
+        $this->assertStringNotContainsString('klant c8', $tools->run('zoeken', ['zoekterm' => 'Hendriks']));
+
+        $this->assertStringContainsString('mail hrbouw@email.com [klopt waarschijnlijk niet: @gmail.com', $found);
+
+        // een tweede dossier op hetzelfde adres valt op
+        app(StateStore::class)->apply($this->admin, [['projects/PD-2026-0088', json_encode(['id' => 'PD-2026-0088', 'naam' => 'Stucwerk HKidder', 'clientId' => 'c8', 'adres' => 'Proefweg 129', 'plaats' => 'Alkmaar', 'phase' => 2])]]);
+        $this->assertStringContainsString('project PD-2026-0088: Stucwerk HKidder, HKidder Bouwservice, Proefweg 129, Alkmaar', (new ReadTools(new StateReader($this->admin), now()->toDateString()))->run('zoeken', ['zoekterm' => 'HRidder']));
+        $second = ['type' => 'project', 'klant_id' => 'c8', 'soort_werk' => 'Stucwerk', 'stand' => 'klaar'];
+        $this->assertStringContainsString('al een dossier op dit adres: PD-2026-0088', $this->actions()->doubts([$second + ['adres' => 'proefweg 129']])[0]);
+        $this->assertSame([], $this->actions()->doubts([$second + ['adres' => 'Proefweg 12']]));
+
+        // bij een wijziging staat erbij wat er nu staat
+        $line = $this->actions()->check([['type' => 'klant_bijwerken', 'klant_id' => 'c8', 'naam' => 'HRidder Bouwservice', 'mailadres' => 'h@gmail.com', 'telefoon' => '0612345678']])[0];
+        $this->assertStringContainsString('mailadres wordt "h@gmail.com" (nu "hrbouw@email.com")', $line);
+        $this->assertStringContainsString('telefoon wordt "0612345678"', $line);
+        $this->assertStringNotContainsString('(nu "")', $line);
+
+        // van een foto: wat er goed kon staan en overschreven wordt valt op, wat al fout was niet
+        $scan = [['type' => 'klant_bijwerken', 'klant_id' => 'c8', 'klant_postcode' => '1823 LA', 'mailadres' => 'h@gmail.com', 'btw_nummer' => 'NL123456782B01']];
+        $this->assertSame(['Dit staat nu anders op de klantkaart: postcode 1815 LA. Kijk op het document wat klopt; met Aanpassen zet je het terug.'], $this->actions()->doubts($scan, true));
+        $this->assertSame([], $this->actions()->doubts($scan));
+        Cache::put('nova-voorstel:p6', ['user' => $this->admin->id, 'acties' => $scan, 'scan' => true], 60);
+        $back = $this->actingAs($this->admin)->postJson('/os/nova/p6/aanpassen', ['velden' => [['actie' => 0, 'veld' => 'klant_postcode', 'waarde' => '1815 LA']]])->assertOk()->assertJsonPath('twijfel', []);
+        $this->assertStringNotContainsString('postcode', $back->json('changes.0'));
+
+        // toch als nieuwe klant voorgesteld: een waarschuwing, bij bijna dezelfde naam of hetzelfde adres
+        $new = fn (array $x) => $this->actions()->doubts([['type' => 'klant', 'naam' => 'HRidder Bouwservice'] + $x]);
+        $this->assertStringContainsString('lijkt op een klant die er al is: HKidder Bouwservice (K-1016', $new([])[0]);
+        $this->assertCount(1, $this->actions()->doubts([['type' => 'klant', 'naam' => 'Heel anders', 'klant_adres' => 'Teststr. 11', 'klant_postcode' => '1815LA']]));
+        $this->assertSame([], $this->actions()->doubts([['type' => 'klant', 'naam' => 'Heel anders', 'klant_adres' => 'Teststraat 12', 'klant_postcode' => '1815 LA']]));
+    }
+
     public function test_een_verbeterd_voorstel_wordt_opnieuw_gecontroleerd(): void
     {
         $edit = fn (string $field, mixed $value, int $action = 0, ?int $invoice = null) => $this->actingAs($this->admin)->postJson('/os/nova/p4/aanpassen', ['velden' => [['actie' => $action, 'factuur' => $invoice, 'veld' => $field, 'waarde' => $value]]]);

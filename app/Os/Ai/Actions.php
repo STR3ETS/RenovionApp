@@ -457,19 +457,36 @@ final class Actions
     /** Domeinen die bijna altijd een leesfout of typfout zijn (email.com bestaat wel, dus het blijft een vraag). */
     private const MAIL_TYPOS = ['email.com' => 'gmail.com', 'gmial.com' => 'gmail.com', 'gmai.com' => 'gmail.com', 'gmal.com' => 'gmail.com', 'gnail.com' => 'gmail.com', 'qmail.com' => 'gmail.com', 'gmail.co' => 'gmail.com', 'gmail.nl' => 'gmail.com', 'hotmial.com' => 'hotmail.com', 'hotmai.com' => 'hotmail.com', 'outlok.com' => 'outlook.com'];
 
+    /** Het adres zoals het waarschijnlijk hoort te zijn, als het op een bekende lees- of typfout eindigt. */
+    public static function mailTypo(string $mail): ?string
+    {
+        [$name, $domain] = explode('@', mb_strtolower(trim($mail))) + ['', ''];
+
+        return isset(self::MAIL_TYPOS[$domain]) ? $name.'@'.self::MAIL_TYPOS[$domain] : null;
+    }
+
     /**
      * Wat er in een voorstel twijfelachtig uitziet, voor de kaart. Het houdt niets tegen: de gebruiker kijkt het na.
      *
+     * @param  bool  $scanned  gelezen van een foto: dan ook wat er goed kon staan en nu overschreven wordt
      * @return list<string>
      */
-    public function doubts(array $actions): array
+    public function doubts(array $actions, bool $scanned = false): array
     {
         $out = [];
         foreach ($actions as $a) {
+            if ($scanned && ($a['type'] ?? '') === 'klant_bijwerken' && ($kept = $this->overwritten($a))) {
+                $out[] = 'Dit staat nu anders op de klantkaart: '.implode(', ', $kept).'. Kijk op het document wat klopt; met Aanpassen zet je het terug.';
+            }
+            if (in_array($a['type'] ?? '', ['klant', 'project', 'aanvraag', 'lead'], true) && empty($a['klant_id']) && ($c = $this->lookalikeClient($a))) {
+                $out[] = 'Dit lijkt op een klant die er al is: '.($c['naam'] ?? '').' ('.implode(', ', array_filter([$c['nr'] ?? '', StateReader::address($c)])).'). Is het dezelfde, maak hem dan niet nog een keer aan.';
+            }
+            if (in_array($a['type'] ?? '', ['project', 'aanvraag'], true) && ($p = $this->sameSite($a))) {
+                $out[] = 'Deze klant heeft al een dossier op dit adres: '.$p['id'].' '.($p['naam'] ?? '').'. Is dit hetzelfde werk, maak dan geen tweede dossier.';
+            }
             foreach (['mailadres', 'aan'] as $field) {
-                [$name, $domain] = explode('@', mb_strtolower((string) ($a[$field] ?? ''))) + ['', ''];
-                if (isset(self::MAIL_TYPOS[$domain])) {
-                    $out[] = 'Het mailadres eindigt op @'.$domain.'. Is het '.$name.'@'.self::MAIL_TYPOS[$domain].'?';
+                if ($better = self::mailTypo((string) ($a[$field] ?? ''))) {
+                    $out[] = 'Het mailadres eindigt op @'.explode('@', mb_strtolower($a[$field]))[1].'. Is het '.$better.'?';
                 }
             }
         }
@@ -486,7 +503,7 @@ final class Actions
         if ($match = $this->existingClient($a)) {
             [$c, $why] = $match;
 
-            return 'deze klant bestaat al: '.$c['id'].' '.($c['naam'] ?? '').' (zelfde '.implode(' en ', $why).'). Gebruik klant_id '.$c['id'].' en zeg de gebruiker dat de klant er al was';
+            return 'deze klant bestaat al: '.$c['id'].' '.($c['naam'] ?? '').' (zelfde '.implode(' en ', $why).'). Gebruik klant_id '.$c['id'].' en zeg de gebruiker dat de klant er al was. Staat er iets anders op zijn kaart dan de gebruiker of het document zegt, stel dan klant_bijwerken voor met alleen die velden';
         }
 
         return null;
@@ -506,6 +523,42 @@ final class Actions
         }
 
         return null;
+    }
+
+    /** Gegevens op de klantkaart die een voorstel overschrijft terwijl er niets mis mee lijkt. */
+    private function overwritten(array $a): array
+    {
+        $card = $this->s->client($a['klant_id'] ?? null) ?? [];
+        $labels = ['adres' => 'adres', 'postcode' => 'postcode', 'plaats' => 'plaats', 'tel' => 'mobiel', 'telVast' => 'vaste telefoon', 'mail' => 'mailadres', 'kvk' => 'KvK-nummer', 'btw' => 'btw-nummer'];
+        $out = [];
+        foreach (array_intersect_key($labels, $this->clientChanges($a)) as $field => $label) {
+            $now = trim((string) ($card[$field] ?? ''));
+            $wrong = ($field === 'btw' && self::vatProblem($now)) || ($field === 'mail' && self::mailTypo($now));
+            if ($now !== '' && ! $wrong) {
+                $out[] = $label.' '.$now;
+            }
+        }
+
+        return $out;
+    }
+
+    /** Een klant met bijna dezelfde naam of met hetzelfde adres: misschien dezelfde, met een leesfout. */
+    private function lookalikeClient(array $a): ?array
+    {
+        $home = fn ($postcode, $address) => preg_match('/\d+/', (string) $address, $m) && trim((string) $postcode) !== '' ? strtoupper((string) preg_replace('/\s+/', '', (string) $postcode)).' '.$m[0] : null;
+        $new = $home($a['klant_postcode'] ?? '', $a['klant_adres'] ?? '');
+
+        return array_find($this->s->list('clients'), fn ($c) => StateReader::lookalike((string) ($a['naam'] ?? ''), (string) ($c['naam'] ?? '')) || ($new !== null && $new === $home($c['postcode'] ?? '', $c['adres'] ?? '')));
+    }
+
+    /** Een lopend dossier van dezelfde klant op hetzelfde werkadres. */
+    private function sameSite(array $a): ?array
+    {
+        if (empty($a['klant_id']) || trim((string) ($a['adres'] ?? '')) === '') {
+            return null;
+        }
+
+        return array_find($this->s->list('projects'), fn ($p) => ($p['clientId'] ?? '') === $a['klant_id'] && self::same($p['adres'] ?? '', $a['adres']));
     }
 
     private function projectProblem(array $a): ?string
@@ -580,7 +633,7 @@ final class Actions
                 $out[$to] = trim((string) $a[$from]);
             }
         }
-        if (isset($out['postcode']) && preg_match('/^(\d{4})\s*([a-z]{2})$/i', $out['postcode'], $m)) {
+        if (isset($out['postcode']) && preg_match('/^(\d{4})\s*([a-z]{2})(?:[\s,].*)?$/i', $out['postcode'], $m)) {
             $out['postcode'] = $m[1].' '.strtoupper($m[2]);
         }
 
@@ -934,13 +987,14 @@ final class Actions
             'lead' => 'Nieuwe lead "'.$a['naam'].'" in het CRM, nog zonder dossier'.(($a['soort_werk'] ?? '') ? ', interesse in '.$a['soort_werk'] : '').(($a['plaats'] ?? '') ? ', '.$a['plaats'] : '').(($a['datum'] ?? '') ? ', opvolgen op '.$date($a['datum']) : ''),
             'klant' => 'Nieuwe klant '.$this->clientText($a),
             'klant_bijwerken' => (function () use ($a) {
-                $old = (string) ($this->s->client($a['klant_id'])['naam'] ?? $a['klant_id']);
+                $card = $this->s->client($a['klant_id']) ?? [];
+                $old = (string) ($card['naam'] ?? $a['klant_id']);
                 $new = $this->clientChanges($a);
                 $labels = ['naam' => 'naam', 'soort' => 'soort'] + array_combine(array_values(self::CLIENT_FIELDS), array_map(fn ($f) => ['kvk' => 'KvK-nummer', 'btw_nummer' => 'btw-nummer', 'mailadres' => 'mailadres'][$f] ?? str_replace(['klant_', '_'], ['', ' '], $f), array_keys(self::CLIENT_FIELDS)));
                 $follow = isset($new['naam']) ? $this->followingProjects($a['klant_id'], $old, $new['naam']) : [];
 
                 return 'Klant "'.$old.'" bijwerken; '.implode('; ', [
-                    ...array_map(fn ($k) => $labels[$k].' wordt "'.$new[$k].'"', array_keys($new)),
+                    ...array_map(fn ($k) => $labels[$k].' wordt "'.$new[$k].'"'.($k !== 'naam' && trim((string) ($card[$k] ?? '')) !== '' ? ' (nu "'.$card[$k].'")' : ''), array_keys($new)),
                     ...array_map(fn ($pid, $name) => 'dossier '.$pid.' heet daarna "'.$name.'"', array_keys($follow), $follow),
                 ]);
             })(),

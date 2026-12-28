@@ -5,6 +5,7 @@ namespace App\Os\Ai;
 use App\Models\User;
 use App\Os\Layout;
 use App\Os\StateStore;
+use Illuminate\Support\Str;
 
 /**
  * De staat zoals een gebruiker hem mag zien, als gewone PHP-lijsten, voor
@@ -85,6 +86,18 @@ final class StateReader
     public function client(?string $id): ?array
     {
         return $id ? $this->find('clients', 'id', $id) : null;
+    }
+
+    /**
+     * Lijken twee namen zo op elkaar dat het een leesfout kan zijn (HKidder en HRidder)? Gelijk telt niet mee.
+     */
+    public static function lookalike(string $x, string $y): bool
+    {
+        $n = fn (string $v) => (string) preg_replace('/[^a-z0-9]/', '', mb_strtolower(Str::ascii($v)));
+        [$x, $y] = [$n($x), $n($y)];
+        $short = min(strlen($x), strlen($y));
+
+        return $x !== $y && $short >= 6 && levenshtein(substr($x, 0, 200), substr($y, 0, 200)) <= ($short >= 10 ? 2 : 1);
     }
 
     /** Het adres van een klant op één regel, zoals klAdrRegel() in app.js. */

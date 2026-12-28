@@ -84,6 +84,27 @@ final class ReadTools
         return ' [lead zonder dossier, '.$status.', eigenaar '.$this->s->personName($lead['eig'] ?? null).(($lead['interesse'] ?? '') ? ', interesse '.$lead['interesse'] : '').(($lead['note'] ?? '') ? ', notitie: '.$lead['note'] : '').']';
     }
 
+    /** Een klant in de zoekresultaten, met alles wat op een document kan staan, zodat Nova het kan vergelijken. */
+    private function clientLine(array $c): string
+    {
+        $wrong = Actions::vatProblem((string) ($c['btw'] ?? ''));
+        $typo = Actions::mailTypo((string) ($c['mail'] ?? ''));
+
+        return "klant {$c['id']}: ".($c['naam'] ?? '').' ('.implode(', ', array_filter([
+            $c['soort'] ?? '', $c['contact'] ?? '', StateReader::address($c) ?: ($c['plaats'] ?? ''),
+            'tel '.(($c['tel'] ?? '') ?: ($c['telVast'] ?? '') ?: 'onbekend'), 'mail '.(($c['mail'] ?? '') ?: 'onbekend').($typo ? ' [klopt waarschijnlijk niet: '.strstr($typo, '@').' verkeerd gelezen of getypt]' : ''),
+            ($c['kvk'] ?? '') ? 'KvK '.$c['kvk'] : '', ($c['btw'] ?? '') ? 'btw '.$c['btw'].($wrong ? ' [klopt niet: '.$wrong.']' : '') : '',
+        ])).')'.$this->leadNote($c);
+    }
+
+    /** De hele naam, of één woord eruit als er op één woord is gezocht. */
+    private function lookalike(string $term, string $name): bool
+    {
+        $term = trim($term);
+
+        return array_any([$name, ...(str_contains($term, ' ') ? [] : explode(' ', $name))], fn ($part) => StateReader::lookalike($term, $part));
+    }
+
     private function search(string $term): string
     {
         $q = mb_strtolower(trim($term));
@@ -91,17 +112,20 @@ final class ReadTools
             return 'Geef een zoekterm.';
         }
         $hit = fn (array $fields) => str_contains(mb_strtolower(implode(' ', array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $fields))), $q);
-        $out = [];
+        $out = $alike = [];
 
         foreach ($this->s->list('clients') as $c) {
             if ($hit([$c['naam'] ?? '', $c['contact'] ?? '', $c['plaats'] ?? '', $c['nr'] ?? '', $c['mail'] ?? ''])) {
-                $out[] = "klant {$c['id']}: ".($c['naam'] ?? '').' ('.($c['contact'] ?? '').', '.($c['plaats'] ?? '').', tel '.(($c['tel'] ?? '') ?: ($c['telVast'] ?? '') ?: 'onbekend').', '.($c['mail'] ?? '').')'.$this->leadNote($c);
+                $out[] = $this->clientLine($c);
+            } elseif ($this->lookalike($term, (string) ($c['naam'] ?? ''))) {
+                $out[] = $this->clientLine($c).' [lijkt op "'.trim($term).'": waarschijnlijk dezelfde, met een lees- of typfout]';
+                $alike[$c['id']] = true;
             }
         }
         foreach ($this->s->list('projects') as $p) {
             $client = $this->s->client($p['clientId'] ?? null);
-            if ($hit([$p['id'], $p['naam'] ?? '', $p['plaats'] ?? '', $p['adres'] ?? '', $p['type'] ?? '', $client['naam'] ?? ''])) {
-                $out[] = "project {$p['id']}: ".($p['naam'] ?? '').', '.($client['naam'] ?? '').', '.($p['plaats'] ?? '').', fase '.StateReader::phase($p['phase'] ?? 0);
+            if (isset($alike[$p['clientId'] ?? '']) || $hit([$p['id'], $p['naam'] ?? '', $p['plaats'] ?? '', $p['adres'] ?? '', $p['type'] ?? '', $client['naam'] ?? ''])) {
+                $out[] = "project {$p['id']}: ".($p['naam'] ?? '').', '.($client['naam'] ?? '').', '.trim(($p['adres'] ?? '').', '.($p['plaats'] ?? ''), ', ').', fase '.StateReader::phase($p['phase'] ?? 0);
             }
         }
         foreach ([...$this->s->list('emps'), ...$this->s->list('extraUsers')] as $e) {
