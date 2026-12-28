@@ -54,6 +54,20 @@ class OsAiTest extends TestCase
         return new Actions(new StateReader($user ?? $this->admin), now()->toDateString());
     }
 
+    public function test_nova_leest_het_adres_van_de_klant_los_van_het_projectadres(): void
+    {
+        $this->rows([
+            'clients/c1' => ['id' => 'c1', 'naam' => 'Familie de Boer', 'tel' => '', 'mail' => 'anna@example.nl', 'adres' => 'Kerkstraat 1', 'postcode' => '6811 AB', 'plaats' => 'Arnhem'],
+            'projects/PD-1' => ['id' => 'PD-1', 'naam' => 'Badkamer de Boer', 'clientId' => 'c1', 'phase' => 2, 'adres' => 'Dorpsweg 9', 'plaats' => 'Velp', 'intake' => new \stdClass, 'activity' => []],
+        ]);
+
+        $file = (new ReadTools(new StateReader($this->admin), now()->toDateString()))->run('dossier', ['project_id' => 'PD-1']);
+
+        $this->assertStringContainsString('adres klant Kerkstraat 1, 6811 AB Arnhem', $file);
+        $this->assertStringContainsString('Projectadres: Dorpsweg 9, Velp', $file);
+        $this->assertSame('Ede', StateReader::address(['plaats' => 'Ede']));
+    }
+
     public function test_een_voorstel_met_een_onbekend_project_of_persoon_wordt_teruggestuurd(): void
     {
         $this->expectException(ActionException::class);

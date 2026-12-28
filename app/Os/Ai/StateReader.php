@@ -87,6 +87,12 @@ final class StateReader
         return $id ? $this->find('clients', 'id', $id) : null;
     }
 
+    /** Het adres van een klant op één regel, zoals klAdrRegel() in app.js. */
+    public static function address(array $client): string
+    {
+        return implode(', ', array_filter([$client['adres'] ?? '', trim(($client['postcode'] ?? '').' '.($client['plaats'] ?? ''))]));
+    }
+
     /**
      * Btw-percentage van een dossier, dezelfde regel als pBtw() in app.js:
      * het percentage van de begroting als die er is, anders het tarief uit de aanvraag, anders 21.

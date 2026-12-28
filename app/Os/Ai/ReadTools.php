@@ -137,8 +137,9 @@ final class ReadTools
             'Klant: '.($c['naam'] ?? 'onbekend').' (klant-id '.($c['id'] ?? '-').'), contact '.($c['contact'] ?? '-').', tel '.(implode(' / ', array_filter([$c['tel'] ?? '', $c['telVast'] ?? ''])) ?: 'ontbreekt').', mail '.(($c['mail'] ?? '') ?: 'ontbreekt').', soort '.($c['soort'] ?? '-')
                 .(($c['kvk'] ?? '') ? ', KvK '.$c['kvk'] : '').(($c['btw'] ?? '') ? ', btw '.$c['btw'] : '')
                 .(($c['uitvoerder'] ?? '') ? ', uitvoerder '.$c['uitvoerder'].(($c['uitvoerderTel'] ?? '') ? ' ('.$c['uitvoerderTel'].')' : '') : '')
+                .(($c['adres'] ?? '') ? ', adres klant '.StateReader::address($c) : '')
                 .(($p['bron'] ?? $c['bron'] ?? '') ? ', binnengekomen via '.($p['bron'] ?? $c['bron']) : ''),
-            'Adres: '.trim(($p['adres'] ?? '').', '.($p['plaats'] ?? ''), ', '),
+            'Projectadres: '.trim(($p['adres'] ?? '').', '.($p['plaats'] ?? ''), ', '),
             'Soort werk: '.($p['type'] ?? '-').'. Btw-tarief: '.(StateReader::btw($p) > 0 ? rtrim(rtrim(number_format(StateReader::btw($p), 2, ',', ''), '0'), ',').'%' : '0% (btw verlegd)').'. Fase: '.StateReader::phase($p['phase'] ?? 0).'. Projectleider: '.$this->s->personName($p['leider'] ?? null).' ('.($p['leider'] ?? '-').')',
             'Voortgang '.($p['progress'] ?? 0).'%, volgens planning '.($p['planned'] ?? 0).'%. Start '.($p['start'] ?? '-').', oplevering '.($p['eind'] ?? '-'),
             'Intake: '.json_encode($p['intake'] ?? new \stdClass, JSON_UNESCAPED_UNICODE),
@@ -258,7 +259,7 @@ final class ReadTools
                 break;
             case 'klanten':
                 foreach ($this->s->list('clients') as $c) {
-                    $rows[] = ($c['id'] ?? '').' '.($c['nr'] ?? '').' '.($c['naam'] ?? '').', '.($c['soort'] ?? '').', '.($c['contact'] ?? '').', tel '.(($c['tel'] ?? '') ?: ($c['telVast'] ?? '') ?: 'ontbreekt').(($c['kvk'] ?? '') ? ', KvK '.$c['kvk'] : '').(($c['btw'] ?? '') ? ', btw '.$c['btw'] : '').', '.(($c['mail'] ?? '') ?: 'geen mail').', '.($c['plaats'] ?? '').$this->leadNote($c);
+                    $rows[] = ($c['id'] ?? '').' '.($c['nr'] ?? '').' '.($c['naam'] ?? '').', '.($c['soort'] ?? '').', '.($c['contact'] ?? '').', tel '.(($c['tel'] ?? '') ?: ($c['telVast'] ?? '') ?: 'ontbreekt').(($c['kvk'] ?? '') ? ', KvK '.$c['kvk'] : '').(($c['btw'] ?? '') ? ', btw '.$c['btw'] : '').', '.(($c['mail'] ?? '') ?: 'geen mail').', '.StateReader::address($c).$this->leadNote($c);
                 }
                 break;
             case 'klantvragen':

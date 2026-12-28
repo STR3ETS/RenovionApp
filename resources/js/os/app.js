@@ -561,6 +561,7 @@ function pdTab(p,tab){
       <div><span class="lbl">Contactpersoon</span><div>${esc(c.contact)}</div></div>
       <div><span class="lbl">Telefoon</span><div class="num">${klTel(c)?[c.tel&&esc(c.tel)+(c.telVast?' <span class="muted">mobiel</span>':''),c.telVast&&esc(c.telVast)+' <span class="muted">vast</span>'].filter(Boolean).join('<br>'):'<span class="dn">Ontbreekt</span>'}</div></div>
       <div><span class="lbl">E-mail</span><div>${esc(c.mail)}</div></div>
+      ${c.adres?`<div><span class="lbl">Adres klant</span><div>${esc(klAdrRegel(c))}</div></div>`:''}
       <div><span class="lbl">Projectadres</span><div>${esc(p.adres)}, ${esc(p.plaats)}</div></div>
       ${c.soort==='Zakelijk'&&(c.kvk||c.btw)?`<div><span class="lbl">KvK en btw</span><div class="num">${[c.kvk&&'KvK '+esc(c.kvk),c.btw&&'Btw '+esc(c.btw)].filter(Boolean).join(' · ')}</div></div>`:''}
       ${c.soort==='Zakelijk'&&(c.uitvoerder||c.uitvoerderTel)?`<div><span class="lbl">Uitvoerder</span><div>${esc(c.uitvoerder||'')}${c.uitvoerderTel?` <a class="num" href="tel:${esc(c.uitvoerderTel.replace(/\s/g,''))}">${esc(c.uitvoerderTel)}</a>`:''}</div></div>`:''}
@@ -897,7 +898,7 @@ function mLead(){
     <div class="f"><label for="l-naam">Naam / bedrijfsnaam</label><input class="in" id="l-naam" name="naam" placeholder="Familie …" required></div>
     <div class="f"><label for="l-contact">Contactpersoon</label><input class="in" id="l-contact" name="contact"></div>
     <div class="f"><label for="l-mail">E-mail</label><input class="in" id="l-mail" name="mail" type="email"></div>
-    ${klTelVelden('l')}${klZakVelden('l')}
+    ${klTelVelden('l')}${klAdrVelden('l',null,true)}${klZakVelden('l')}
     ${wkVeld('l','type','Werkzaamheden')}
     <div class="f full"><label for="l-adres">Projectadres</label><input class="in" id="l-adres" name="adres"></div>
     <div class="f"><label for="l-plaats">Plaats</label><input class="in" id="l-plaats" name="plaats"></div>
@@ -938,7 +939,7 @@ function mPreview(p,kind){
 /* ---------- Mutations ---------- */
 function newPD(){ S.seq.pd++; return 'PD-'+YEAR+'-'+String(S.seq.pd).padStart(4,'0'); }
 function createLead(f){
-  const cid=uid('c'); S.clients.push({id:cid,naam:f.naam,soort:f.soort,contact:f.contact||f.naam,tel:f.tel||'',mail:f.mail||'',plaats:f.plaats||'',...klExtra(f)});
+  const cid=uid('c'); S.clients.push({id:cid,naam:f.naam,soort:f.soort,contact:f.contact||f.naam,tel:f.tel||'',mail:f.mail||'',...klAdr(f),...klExtra(f)});
   const id=newPD(); const nm=`${wkKort(f.type)} ${f.naam.replace(/^Familie\s+/i,'')}`.replace(/\s+/g,' ').trim();
   const p={id,naam:nm,clientId:cid,adres:f.adres||'',plaats:f.plaats||'',type:wkList(f.type).join(', ')||'Renovatie',phase:0,leider:osSales(),progress:0,planned:0,kleur:S.projects.length%6,waarde:+f.budget||0,termijnen:[{oms:'Bij opdracht',pct:40},{oms:'Bij start uitvoering',pct:40},{oms:'Bij oplevering',pct:20}],begroting:null,offerte:null,docs:[],activity:[],intake:{wensen:f.oms||'',budget:f.budget?eur0(+f.budget):''},kosten:0,bron:f.bron||'',btwPct:btwNum(f.btwPct)??21};
   addActivity(p,`Nieuwe aanvraag${f.bron?' via '+f.bron:''}`,'mut'); S.projects.unshift(p);
@@ -2475,7 +2476,7 @@ function vIntake(id){
   const IN=(k,l,t)=>`<div class="f"><label for="ik-${k}">${l}</label><input class="in" id="ik-${k}" data-ik="${k}" data-pid="${p.id}" type="${t||'text'}" value="${esc(it[k]||'')}"></div>`;
   const CI=(k,l)=>`<div class="f"><label for="ic-${k}">${l}</label><input class="in" id="ic-${k}" data-ic="${k}" data-cid="${c.id}" value="${esc(c[k]||'')}"></div>`;
   const steps=[
-    `<div class="fg">${CI('naam','Naam / bedrijf')}${CI('contact','Contactpersoon')}${CI('tel','Mobiel (06)')}${CI('telVast','Vaste telefoon')}${CI('mail','E-mail')}${c.soort==='Zakelijk'?CI('kvk','KvK-nummer')+CI('btw','Btw-nummer')+CI('uitvoerder','Uitvoerder')+CI('uitvoerderTel','Telefoon uitvoerder'):''}<div class="f"><label for="ip-adres">Projectadres</label><input class="in" id="ip-adres" data-ip="adres" data-pid="${p.id}" value="${esc(p.adres||'')}"></div><div class="f"><label for="ip-plaats">Plaats</label><input class="in" id="ip-plaats" data-ip="plaats" data-pid="${p.id}" value="${esc(p.plaats||'')}"></div>${wkVeld('ip','type','Werkzaamheden',p.type,`data-ip="type" data-pid="${p.id}"`,['Interieurverbouwing','Bedrijfsverbouwing'])}</div>`,
+    `<div class="fg">${CI('naam','Naam / bedrijf')}${CI('contact','Contactpersoon')}${CI('tel','Mobiel (06)')}${CI('telVast','Vaste telefoon')}${CI('mail','E-mail')}${CI('adres','Adres klant')}${CI('postcode','Postcode klant')}${CI('plaats','Plaats klant')}${c.soort==='Zakelijk'?CI('kvk','KvK-nummer')+CI('btw','Btw-nummer')+CI('uitvoerder','Uitvoerder')+CI('uitvoerderTel','Telefoon uitvoerder'):''}<div class="f"><label for="ip-adres">Projectadres</label><input class="in" id="ip-adres" data-ip="adres" data-pid="${p.id}" value="${esc(p.adres||'')}"></div><div class="f"><label for="ip-plaats">Plaats</label><input class="in" id="ip-plaats" data-ip="plaats" data-pid="${p.id}" value="${esc(p.plaats||'')}"></div>${wkVeld('ip','type','Werkzaamheden',p.type,`data-ip="type" data-pid="${p.id}"`,['Interieurverbouwing','Bedrijfsverbouwing'])}</div>`,
     `<div class="ik-hint">${ic('phone')}<div><b>Eerste telefoongesprek</b><small>Bel de klant, bespreek wensen, budget en termijn en beslis of een opname zinvol is.</small></div>${klTel(c)?`<a class="btn sm" href="tel:${esc(klTel(c).replace(/\s/g,''))}">${ic('phone')}${esc(klTel(c))}</a>`:'<span class="pill bad">Telefoonnummer ontbreekt</span>'}<button class="btn sm" data-act="ct-open" data-pid="${p.id}">${ic('plus')}Contactmoment</button></div>
     <div class="fg">${TA('wensen','Wat wil de klant en wat is het gewenste eindresultaat?',3)}${TA('ruimtes','Welke ruimtes worden aangepast?',2)}${IN('budget','Budgetindicatie')}${IN('startWens','Gewenste start')}${IN('deadline','Deadline / opleverwens')}${IN('beslissers','Wie beslist mee?')}
     <div class="f full"><label>Kansrijk?</label><div class="seg ik-kwal">${['Kansrijk','Twijfel','Niet passend'].map(k=>`<button type="button" class="${it.kwal===k?'on':''}" data-act="ik-kwal" data-pid="${p.id}" data-v="${k}">${k}</button>`).join('')}</div>${it.kwal==='Niet passend'?`<small class="muted" style="margin-top:6px">Niet passend? Markeer de aanvraag als verloren in het projectdossier, met reden.</small>`:''}</div></div>`,
@@ -2659,9 +2660,9 @@ function mRSign(title,html,onSign,signer){
 function hsMag(){ return !IS_EXTERNAL&&allowed(curRol(),'instellingen'); }
 function hsO(concept){ return HS.org(S.prefs,concept); }
 const hsD=s=>s?D(s).toLocaleDateString('nl-NL',{day:'numeric',month:'long',year:'numeric'}):'';
-/* adresblok: het factuuradres van de klant; een particulier zonder factuuradres krijgt het projectadres */
+/* adresblok: het factuuradres van de klant, anders zijn eigen adres; een particulier zonder adres krijgt het projectadres */
 function hsAanKlant(c,p){ c=c||{}; const R=[c.contact&&c.contact!==c.naam?'T.a.v. '+c.contact:''];
-  if(c.factAdres||c.factPc) R.push(c.factAdres,c.factPc); else if(c.soort!=='Zakelijk'&&p) R.push(p.adres,p.plaats); else R.push(c.plaats);
+  if(c.factAdres||c.factPc) R.push(c.factAdres,c.factPc); else if(c.adres) R.push(c.adres,[c.postcode,c.plaats].filter(Boolean).join(' ')); else if(c.soort!=='Zakelijk'&&p) R.push(p.adres,p.plaats); else R.push(c.plaats);
   return {naam:c.naam&&c.naam!=='—'?c.naam:'',regels:R.filter(Boolean),mail:c.mail||''}; }
 function hsAanSub(s){ s=s||{}; return {naam:s.naam||'',regels:[s.contact&&s.contact!==s.naam?'T.a.v. '+s.contact:'',s.adres,[s.postcode,s.plaats].filter(Boolean).join(' ')].filter(Boolean),mail:s.mail||''}; }
 function tplEigen(tk){ const e=S.prefs&&S.prefs.tpl&&S.prefs.tpl[tk]; return typeof e==='string'&&e.trim()?e:''; }
@@ -6233,6 +6234,14 @@ document.addEventListener('change',e=>{ const t=e.target; if(!t||t.type!=='check
   if(direct&&!box.querySelector('input[type="checkbox"]:checked')){ t.checked=true; return toast('Een dossier heeft minstens één soort werk. Vink eerst het andere aan.','warn'); }
   const h=wkSync(box); const er=box.querySelector('.ferr'); if(er) er.remove();
   if(direct) h.dispatchEvent(new Event('change',{bubbles:true})); },true);
+/* adres van de klant zelf. In de aanvraag en bij Nieuw project (kl=true) heten de velden klAdres, klPostcode en klPlaats, omdat adres en plaats daar van het project zijn */
+function klAdrVelden(p,c,kl){ c=c||{}; const N=k=>kl?'kl'+k[0].toUpperCase()+k.slice(1):k, I=(k,l,ph,cls)=>`<div class="f${cls||''}"><label for="${p}-${N(k).toLowerCase()}">${l}</label><input class="in" id="${p}-${N(k).toLowerCase()}" name="${N(k)}" placeholder="${ph}" value="${esc(c[k]||'')}">${kl&&k==='adres'?'<small class="muted">Bij een particulier alleen nodig als het anders is dan het projectadres.</small>':''}</div>`;
+  return I('adres',kl?'Adres klant':'Straat en huisnummer',kl?'Straat en huisnummer':'',' full')+I('postcode',kl?'Postcode klant':'Postcode','1234 AB')+I('plaats',kl?'Plaats klant':'Plaats',''); }
+/* 6827dc wordt 6827 DC; een buitenlandse postcode blijft zoals hij is ingevuld */
+function klPc(t){ t=String(t||'').trim(); const m=/^(\d{4})\s*([a-z]{2})$/i.exec(t); return m?m[1]+' '+m[2].toUpperCase():t; }
+/* het klantadres uit een formulier; zonder eigen adres krijgt de klant, zoals altijd, de plaats van het project */
+function klAdr(v){ const adres=v.klAdres||'', postcode=klPc(v.klPostcode); return {adres,postcode,plaats:v.klPlaats||(adres||postcode?'':v.plaats||'')}; }
+function klAdrRegel(c){ return [c.adres,[c.postcode,c.plaats].filter(Boolean).join(' ')].filter(Boolean).join(', '); }
 function klBronVeld(p,cur){ const L=cur&&!KL_BRON.includes(cur)?[cur,...KL_BRON]:KL_BRON; return `<div class="f"><label for="${p}-bron">Hoe binnengekomen</label><select class="in" id="${p}-bron" name="bron"><option value="">Kies…</option>${L.map(x=>`<option ${x===cur?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`; }
 function klZakVelden(p,c){ c=c||{}; const I=(k,l,ph,x)=>`<div class="f zk-only"><label for="${p}-${k}">${l}</label><input class="in" id="${p}-${k}" name="${k}" placeholder="${ph}" value="${esc(c[k]||'')}" ${x||''}></div>`;
   return I('kvk','KvK-nummer','8 cijfers','inputmode="numeric" maxlength="8"')+I('btw','Btw-nummer','NL123456789B01','maxlength="20" autocapitalize="characters"')+I('uitvoerder','Uitvoerder','Naam van de uitvoerder')+I('uitvoerderTel','Telefoon uitvoerder','06 12 34 56 78','type="tel" inputmode="tel"'); }
@@ -6244,7 +6253,7 @@ function klCheck(f,v){ if(v.soort!=='Zakelijk') return true;
 /* de extra klantvelden uit een formulier; de zakelijke alleen bij een zakelijke klant */
 function klExtra(v){ const o={}; for(const k of KL_EXTRA) if(v[k]!=null) o[k]=v[k]; if(v.soort==='Zakelijk') for(const k of KL_ZAK) if(v[k]!=null) o[k]=v[k]; return o; }
 /* vult bij een bestaande klant alleen aan wat nog leeg is */
-function klVul(c,v){ if(!c||!v) return; for(const k of ['tel',...KL_EXTRA,...KL_ZAK]) if(!c[k]&&v[k]) c[k]=v[k]; }
+function klVul(c,v){ if(!c||!v) return; if(!c.adres&&v.adres) Object.assign(c,{adres:v.adres,postcode:v.postcode||c.postcode||'',plaats:v.plaats||c.plaats||''}); for(const k of ['tel',...KL_EXTRA,...KL_ZAK]) if(!c[k]&&v[k]) c[k]=v[k]; }
 document.addEventListener('change',e=>{ const t=e.target; if(t&&t.name==='soort'&&t.form&&t.form.dataset.zk!=null) t.form.dataset.zk=t.value==='Zakelijk'?'1':'0'; });
 function ensureR31b(st){ if(!st||st.r31b) return st; st.r31b=1;
   (st.prijslijst||[]).push(...STUC.map(([nr,oms,eh,pr])=>({nr,oms,cat:'Stucwerk',eenheid:eh,prijs:pr,soort:'o',norm:0,lev:'Stukadoor · prijsafspraak 17-11-2026',upd:TODAY,actief:true,hist:[],grp:nr.startsWith('ST-10')?'Wandwerk':nr.startsWith('ST-11')?'Plafonds':'Algemeen'})));
@@ -6264,7 +6273,7 @@ vKlanten=function(){ const f=UI.klSeg||'alle'; const L=S.clients.filter(c=>f==='
 function mKlant(c){ const link=`${location.host}/inloggen`;
   modal(`Klant · ${esc(c.naam)}`,`<form class="fg" data-form="klset" data-id="${c.id}" data-zk="${c.soort==='Zakelijk'?1:0}"><div class="f"><label>Klantnummer</label><input class="in" value="${esc(c.nr)}" readonly></div><div class="f"><label for="kl-s">Soort</label><select class="in" id="kl-s" name="soort"><option ${c.soort!=='Zakelijk'?'selected':''} value="Particulier">Particulier (klus)</option><option ${c.soort==='Zakelijk'?'selected':''} value="Zakelijk">Zakelijk (partner / aannemer)</option></select></div>
     <div class="f"><label for="kl-contact">Contactpersoon</label><input class="in" id="kl-contact" name="contact" value="${esc(c.contact||'')}"></div><div class="f"><label for="kl-mail">E-mail</label><input class="in" id="kl-mail" name="mail" type="email" value="${esc(c.mail||'')}"></div>
-    ${klTelVelden('kl',c)}<div class="f"><label for="kl-factadres">Factuuradres</label><input class="in" id="kl-factadres" name="factAdres" placeholder="Straat en huisnummer" value="${esc(c.factAdres||'')}"></div><div class="f"><label for="kl-factpc">Postcode en plaats</label><input class="in" id="kl-factpc" name="factPc" placeholder="1234 AB Plaats" value="${esc(c.factPc||'')}"></div>${klZakVelden('kl',c)}${klBronVeld('kl',klBron(c))}
+    ${klTelVelden('kl',c)}${klAdrVelden('kl',c)}<div class="f"><label for="kl-factadres">Ander factuuradres</label><input class="in" id="kl-factadres" name="factAdres" placeholder="Alleen als het afwijkt" value="${esc(c.factAdres||'')}"></div><div class="f"><label for="kl-factpc">Postcode en plaats factuuradres</label><input class="in" id="kl-factpc" name="factPc" placeholder="1234 AB Plaats" value="${esc(c.factPc||'')}"></div>${klZakVelden('kl',c)}${klBronVeld('kl',klBron(c))}
     <div class="f"><label for="kl-b">Betaaltermijn</label><select class="in" id="kl-b" name="betaal">${[14,30].map(d=>`<option value="${d}" ${betaalDagen(c)===d?'selected':''}>${d} dagen</option>`).join('')}</select></div><label class="row full" style="cursor:pointer"><input type="checkbox" name="herinnering" ${c.herinnering?'checked':''}> Betalingsherinnering sturen bij vervallen factuur</label>
     <label class="row full" style="cursor:pointer;align-items:flex-start"><input type="checkbox" name="vast" ${c.vast?'checked':''} style="margin-top:3px"> <span><b>Vaste opdrachtgever</b> · nieuw werk begint als klus: geen aanvraag of offerte, na het werk één factuur. Een offerte maken kan altijd nog.</span></label>
     <div class="f full"><label for="kl-r">Relatie opdrachtgever (zakelijk)</label><input class="in" id="kl-r" name="relatie" value="${esc(c.relatie||'')}" placeholder="Bijv. vaste partner, raamovereenkomst, hoofdaannemer"></div>
@@ -6277,11 +6286,10 @@ function mKlantNieuw(){
     <div class="f"><label for="kn-naam">Naam / bedrijfsnaam</label><input class="in" id="kn-naam" name="naam" placeholder="Familie …" required></div>
     <div class="f"><label for="kn-contact">Contactpersoon</label><input class="in" id="kn-contact" name="contact"></div>
     <div class="f"><label for="kn-mail">E-mail</label><input class="in" id="kn-mail" name="mail" type="email"></div>
-    ${klTelVelden('kn')}${klZakVelden('kn')}
-    <div class="f"><label for="kn-plaats">Plaats</label><input class="in" id="kn-plaats" name="plaats"></div>
+    ${klTelVelden('kn')}${klAdrVelden('kn')}${klZakVelden('kn')}
     ${klBronVeld('kn')}
     <div class="f"><label for="kn-betaal">Betaaltermijn</label><select class="in" id="kn-betaal" name="betaal"><option value="">Standaard (14 of 30 dagen)</option><option value="14">14 dagen</option><option value="30">30 dagen</option></select></div>
-    <label class="row" style="cursor:pointer;align-self:end"><input type="checkbox" name="herinnering" checked> Betalingsherinnering sturen bij vervallen factuur</label>
+    <label class="row full" style="cursor:pointer"><input type="checkbox" name="herinnering" checked> Betalingsherinnering sturen bij vervallen factuur</label>
     <div class="full alert info">${ic('users')}<div class="grow">Je voegt alleen de klant toe, er komt geen projectdossier of taak bij. Een aanvraag maak je bij Aanvragen &amp; sales; deze klant wordt daar herkend.</div></div></form>`,
     `<button class="btn" data-act="mclose">Annuleren</button><button class="btn pri" data-act="submit">Klant toevoegen</button>`); }
 document.addEventListener('input',e=>{ const f=e.target.closest&&e.target.closest('[data-form="klant"]'); if(!f) return; const ms=dupMatches(formData(f)); let box=f.querySelector('#kn-dup'); if(!ms.length){ if(box) box.remove(); return; }
@@ -6289,14 +6297,14 @@ document.addEventListener('input',e=>{ const f=e.target.closest&&e.target.closes
   box.innerHTML=ms.length?`<div class="alert warn">${ic('users')}<div class="grow"><b>Deze klant bestaat mogelijk al.</b> ${ms.map(({c,why})=>`${esc(c.naam)}${c.plaats?' · '+esc(c.plaats):''} (zelfde ${why.join(' en ')})`).join(', ')}. Je kunt toch opslaan als het om een andere klant gaat.</div></div>`:''; });
 R2_FORMS.klant=function(f,v){ if(!v.naam) return fieldErr(f,'naam','Naam is verplicht.'); if(v.mail&&!/^\S+@\S+\.\S+$/.test(v.mail)) return fieldErr(f,'mail','Dit e-mailadres klopt niet.'); if(!klCheck(f,v)) return;
   const zak=v.soort==='Zakelijk'; const nr='K-'+(Math.max(1000,...S.clients.map(c=>+String(c.nr||'').replace(/\D/g,'')||0))+1);
-  const c={id:uid('c'),naam:v.naam,soort:zak?'Zakelijk':'Particulier',contact:v.contact||v.naam,tel:v.tel||'',mail:v.mail||'',plaats:v.plaats||'',...klExtra(v),nr,betaal:+v.betaal||(zak?30:14),herinnering:!!f.herinnering.checked,token:Math.random().toString(36).slice(2,10)};
+  const c={id:uid('c'),naam:v.naam,soort:zak?'Zakelijk':'Particulier',contact:v.contact||v.naam,tel:v.tel||'',mail:v.mail||'',adres:v.adres||'',postcode:klPc(v.postcode),plaats:v.plaats||'',...klExtra(v),nr,betaal:+v.betaal||(zak?30:14),herinnering:!!f.herinnering.checked,token:Math.random().toString(36).slice(2,10)};
   S.clients.push(c); if(UI.klSeg&&UI.klSeg!=='alle'&&UI.klSeg!==segOf(c)) UI.klSeg='alle'; closeModal(); commit(`${c.naam} toegevoegd als klant (${c.nr}).`); };
 document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.closest('[data-act]'); if(!el) return; const a=el.dataset.act; if(!/^kl-(seg|set|copy|save|new)$/.test(a)) return; /* prototype ving hier alle kl-acties af, ook die van de klus */ e.stopPropagation(); e.preventDefault();
   if(a==='kl-new'){ mKlantNieuw(); }
   if(a==='kl-seg'){ UI.klSeg=el.dataset.v; render(); }
   if(a==='kl-set'){ mKlant(S.clients.find(c=>c.id===el.dataset.id)); }
   if(a==='kl-copy'){ try{ navigator.clipboard.writeText('https://'+el.dataset.l); }catch(_){} toast('Persoonlijke link gekopieerd.'); }
-  if(a==='kl-save'){ const c=S.clients.find(x=>x.id===el.dataset.id); const f=document.querySelector('[data-form="klset"]'); const v=formData(f); if(v.mail&&!/^\S+@\S+\.\S+$/.test(v.mail)) return fieldErr(f,'mail','Dit e-mailadres klopt niet.'); if(!klCheck(f,v)) return; Object.assign(c,{contact:v.contact||c.contact||c.naam,mail:v.mail,tel:v.tel},klExtra(v)); c.soort=f.soort.value; c.betaal=+f.betaal.value; c.herinnering=f.herinnering.checked; c.relatie=f.relatie.value.trim(); if(f.vast.checked) c.vast=true; else delete c.vast; closeModal(); commit(`${c.naam}: ${segOf(c)}, ${c.betaal} dagen${c.herinnering?'':' zonder herinnering'}`); }
+  if(a==='kl-save'){ const c=S.clients.find(x=>x.id===el.dataset.id); const f=document.querySelector('[data-form="klset"]'); const v=formData(f); if(v.mail&&!/^\S+@\S+\.\S+$/.test(v.mail)) return fieldErr(f,'mail','Dit e-mailadres klopt niet.'); if(!klCheck(f,v)) return; Object.assign(c,{contact:v.contact||c.contact||c.naam,mail:v.mail,tel:v.tel,adres:v.adres,postcode:klPc(v.postcode),plaats:v.plaats},klExtra(v)); c.soort=f.soort.value; c.betaal=+f.betaal.value; c.herinnering=f.herinnering.checked; c.relatie=f.relatie.value.trim(); if(f.vast.checked) c.vast=true; else delete c.vast; closeModal(); commit(`${c.naam}: ${segOf(c)}, ${c.betaal} dagen${c.herinnering?'':' zonder herinnering'}`); }
 },true);
 /* offerte: betaaltermijn in de voorwaarden */
 { const _vw=ofVW; ofVW=function(p){ const C=_vw(p); const c=client(p.clientId); C.splice(1,0,['Betalingstermijn',`Facturen betaalt u binnen ${betaalDagen(c)} dagen na factuurdatum.`]); return C; }; }
@@ -6895,7 +6903,7 @@ function mProjectNieuw(cid,vv,pre){ const L=S.clients.slice().sort((a,b)=>String
       <div class="f"><label for="pn-naam">Naam / bedrijfsnaam</label><input class="in" id="pn-naam" name="naam" placeholder="Familie …"></div>
       <div class="f"><label for="pn-contact">Contactpersoon</label><input class="in" id="pn-contact" name="contact"></div>
       <div class="f"><label for="pn-mail">E-mail</label><input class="in" id="pn-mail" name="mail" type="email"></div>
-      ${klTelVelden('pn')}${klZakVelden('pn')}${klBronVeld('pn')}<div class="full" id="pn-dup"></div></div>
+      ${klTelVelden('pn')}${klAdrVelden('pn',null,true)}${klZakVelden('pn')}${klBronVeld('pn')}<div class="full" id="pn-dup"></div></div>
     ${wkVeld('pn','type','Werkzaamheden',pre.type)}
     <div class="f full"><label for="pn-adres">Projectadres</label><input class="in" id="pn-adres" name="adres" value="${esc(pre.adres||'')}"></div>
     <div class="f"><label for="pn-plaats">Plaats</label><input class="in" id="pn-plaats" name="plaats" value="${esc(pre.plaats||(c0&&c0.plaats)||'')}"></div>
@@ -6949,7 +6957,7 @@ R2_FORMS.projnieuw=function(f,v){ let c=v.cid&&v.cid!=='new'?S.clients.find(x=>x
     if(v.afr==='regie'&&!(+v.tarief>0)) return fieldErr(f,'tarief','Vul het uurtarief in.');
     if(v.vakman&&!v.start) return fieldErr(f,'start','Kies de dag waarop de klus begint.'); }
   if(!c){ const nr='K-'+(Math.max(1000,...S.clients.map(x=>+String(x.nr||'').replace(/\D/g,'')||0))+1);
-    c={id:uid('c'),naam:v.naam,soort:zak?'Zakelijk':'Particulier',contact:v.contact||v.naam,tel:v.tel||'',mail:v.mail||'',plaats:v.plaats||'',...klExtra(v),nr,betaal:zak?30:14,herinnering:true,token:Math.random().toString(36).slice(2,10)}; S.clients.push(c); }
+    c={id:uid('c'),naam:v.naam,soort:zak?'Zakelijk':'Particulier',contact:v.contact||v.naam,tel:v.tel||'',mail:v.mail||'',...klAdr(v),...klExtra(v),nr,betaal:zak?30:14,herinnering:true,token:Math.random().toString(36).slice(2,10)}; S.clients.push(c); }
   else if(c.lead&&clIsOpen(c)){ c.lead.omgezet=TODAY; }
   const id=newPD(); const nm=`${wkKort(v.type)} ${c.naam.replace(/^Familie\s+/i,'')}`.replace(/\s+/g,' ').trim();
   const p={id,naam:nm,clientId:c.id,adres:v.adres||'',plaats:v.plaats||c.plaats||'',type:wkList(v.type).join(', '),phase:2,route:'direct',leider:emp(v.leider)?v.leider:osPL(),progress:0,planned:0,kleur:S.projects.length%6,waarde:0,
@@ -7094,8 +7102,7 @@ function mCrmLead(c){ const n=!c; const l=n?{status:'nieuw',bron:CL_BRON[0],eig:
     <div class="f"><label for="cl-naam">Naam / bedrijfsnaam</label><input class="in" id="cl-naam" name="naam" value="${esc(c.naam)}" required></div>
     <div class="f"><label for="cl-contact">Contactpersoon</label><input class="in" id="cl-contact" name="contact" value="${esc(c.contact&&c.contact!==c.naam?c.contact:'')}"></div>
     <div class="f"><label for="cl-mail">E-mail</label><input class="in" id="cl-mail" name="mail" type="email" value="${esc(c.mail||'')}"></div>
-    ${klTelVelden('cl',c)}${klZakVelden('cl',c)}
-    <div class="f"><label for="cl-plaats">Plaats</label><input class="in" id="cl-plaats" name="plaats" value="${esc(c.plaats||'')}"></div>
+    ${klTelVelden('cl',c)}${klAdrVelden('cl',c)}${klZakVelden('cl',c)}
     <div class="f"><label for="cl-waarde">Verwachte waarde (€)</label><input class="in" id="cl-waarde" name="waarde" type="number" min="0" step="500" value="${+l.waarde||''}"></div>
     <div class="f"><label for="cl-bron">Hoe ken je deze lead?</label><select class="in" id="cl-bron" name="bron">${opt(CL_BRON,l.bron||CL_BRON[0])}</select></div>
     <div class="f"><label for="cl-eig">Eigenaar</label><select class="in" id="cl-eig" name="eig">${empOpts(l.eig)}</select></div>
@@ -7114,7 +7121,7 @@ document.addEventListener('input',e=>{ const f=e.target.closest&&e.target.closes
   box.innerHTML=ms.length?`<div class="alert warn">${ic('users')}<div class="grow"><b>Deze relatie staat mogelijk al in het CRM.</b>${ms.map(({c,why})=>`<div style="font-size:13px;margin-top:4px">${esc(c.naam)}${c.plaats?' · '+esc(c.plaats):''} · zelfde ${why.join(' en ')}${c.lead&&clIsOpen(c)?' · open lead':''}</div>`).join('')}</div></div>`:''; });
 Object.assign(R2_FORMS,{
   crmlead:(f,v)=>{ if(!v.naam) return fieldErr(f,'naam','Naam is verplicht.'); if(v.mail&&!/^\S+@\S+\.\S+$/.test(v.mail)) return fieldErr(f,'mail','Dit e-mailadres klopt niet.');
-    if(!klCheck(f,v)) return; const base={naam:v.naam,soort:v.soort,contact:v.contact||v.naam,tel:v.tel||'',mail:v.mail||'',plaats:v.plaats||'',...klExtra(v)}; const lead={bron:v.bron,eig:v.eig,interesse:wkList(v.interesse).join(', ')||CL_WERK[0],waarde:+v.waarde||0,note:v.note||''};
+    if(!klCheck(f,v)) return; const base={naam:v.naam,soort:v.soort,contact:v.contact||v.naam,tel:v.tel||'',mail:v.mail||'',adres:v.adres||'',postcode:klPc(v.postcode),plaats:v.plaats||'',...klExtra(v)}; const lead={bron:v.bron,eig:v.eig,interesse:wkList(v.interesse).join(', ')||CL_WERK[0],waarde:+v.waarde||0,note:v.note||''};
     const old=f.dataset.id&&clGet(f.dataset.id);
     if(old){ Object.assign(old,base); Object.assign(old.lead,lead,{status:CL_ST[v.status]?v.status:old.lead.status}); closeModal(); commit('Lead opgeslagen'); return; }
     const c={id:uid('c'),...base,lead:{...lead,status:'nieuw',d:TODAY,door:ME}}; S.clients.push(c);
@@ -7142,12 +7149,12 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
 { const _m=mLead; mLead=function(c){ _m(); if(!c||!c.id) return; const f=document.querySelector('#layer form[data-form="lead"]'); if(!f) return; const l=c.lead||{}, E=f.elements; f.dataset.cid=c.id;
     const set=(n,v)=>{ if(E[n]&&v!=null&&v!=='') E[n].value=v; };
     const pick=(n,v)=>{ if(!v||!E[n]) return; if(![...E[n].options].some(o=>o.value===v)) E[n].add(new Option(v,v)); E[n].value=v; };
-    set('soort',c.soort==='Zakelijk'?'Zakelijk':'Particulier'); set('naam',c.naam); set('contact',c.contact&&c.contact!==c.naam?c.contact:''); set('tel',c.tel); set('mail',c.mail); set('plaats',c.plaats); set('budget',+l.waarde||''); set('oms',l.note); for(const k of ['telVast',...KL_ZAK]) set(k,c[k]); f.dataset.zk=c.soort==='Zakelijk'?'1':'0';
+    set('soort',c.soort==='Zakelijk'?'Zakelijk':'Particulier'); set('naam',c.naam); set('contact',c.contact&&c.contact!==c.naam?c.contact:''); set('tel',c.tel); set('mail',c.mail); set('plaats',c.plaats); set('budget',+l.waarde||''); set('oms',l.note); for(const k of ['telVast',...KL_ZAK]) set(k,c[k]); if(c.adres||c.postcode){ set('klAdres',c.adres); set('klPostcode',c.postcode); set('klPlaats',c.plaats); } f.dataset.zk=c.soort==='Zakelijk'?'1':'0';
     wkSet(f,'type',clWerk(c)); pick('bron',l.bron);
     const h=document.querySelector('#layer .mh h3'); if(h) h.textContent=`Aanvraag maken · ${c.naam}`;
     const al=f.querySelector('.alert .grow'); if(al) al.textContent=`${c.naam} staat al in het CRM. Bij opslaan komt er een projectdossier bij met een taak om contact op te nemen; de contactmomenten en de vervolgstap gaan mee naar het dossier.`; btwSync(f); }; }
 { const _c=createLead; createLead=function(f){ const c=f.useClient?clGet(f.useClient):null; const wasOpen=clIsOpen(c); const p=_c(f);
-    if(c&&p&&p.clientId===c.id){ for(const k of ['contact','tel','mail','plaats','soort']) if(f[k]) c[k]=f[k];
+    if(c&&p&&p.clientId===c.id){ for(const k of ['contact','tel','mail','soort']) if(f[k]) c[k]=f[k]; const ka=klAdr(f); if(ka.adres||ka.postcode) Object.assign(c,ka); else if(ka.plaats&&!c.adres) c.plaats=ka.plaats;
       if(wasOpen){ if((S.contacts[c.id]||[]).length) S.contacts[p.id]=S.contacts[c.id].map(x=>({...x})); if(S.leadNext[c.id]){ S.leadNext[p.id]=S.leadNext[c.id]; delete S.leadNext[c.id]; }
         if(emp(c.lead.eig)){ p.leider=c.lead.eig; S.tasks.filter(t=>t.pid===p.id).forEach(t=>t.eig=c.lead.eig); }
         c.lead.omgezet=TODAY; c.lead.pid=p.id; addActivity(p,`Aanvraag gemaakt vanuit lead${c.lead.bron?' (bron: '+c.lead.bron+')':''}`,'vio'); } }
