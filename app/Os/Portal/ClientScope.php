@@ -196,14 +196,19 @@ final class ClientScope
     /**
      * Een factuur zonder het interne correctielogboek: de klant ziet wel dat het
      * een gecorrigeerde versie is en van welke datum de vorige was, niet wie het
-     * deed, waarom, of wat de oude bedragen waren.
+     * deed, waarom, of wat de oude bedragen waren. De scan van een papieren
+     * factuur blijft ook intern: daar kan van alles bij geschreven zijn.
      */
     private function invoice(mixed $i): mixed
     {
-        if (! is_object($i) || empty($i->corr) || ! is_array($i->corr)) {
+        if (! is_object($i)) {
             return $i;
         }
         $copy = clone $i;
+        unset($copy->scan);
+        if (empty($i->corr) || ! is_array($i->corr)) {
+            return $copy;
+        }
         $copy->corr = array_map(fn ($c) => (object) ['d' => $c->d ?? null, 'was' => (object) ['datum' => $c->was->datum ?? null]], $i->corr);
 
         return $copy;

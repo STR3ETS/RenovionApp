@@ -11,6 +11,7 @@ use App\Os\Ai\Agents;
 use App\Os\Ai\ReadTools;
 use App\Os\Ai\Signals;
 use App\Os\Ai\StateReader;
+use App\Os\Portal\ClientScope;
 use App\Os\StateStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -361,5 +362,116 @@ class OsAiTest extends TestCase
         $this->actingAs($partner)->postJson('/os/nova/begroting', ['project' => 'PD-1', 'tekst' => 'Tegelwerk 24 m²'])->assertForbidden();
         $this->actingAs($this->admin)->postJson('/os/nova/begroting', ['project' => 'PD-1'])->assertUnprocessable();
         $this->actingAs($this->admin)->postJson('/os/nova/begroting', ['project' => 'PD-1', 'tekst' => 'Tegelwerk 24 m²'])->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'ANTHROPIC_API_KEY'));
+    }
+
+    /** Een nieuwe klant met een project dat al klaar is, zoals Nova het van een foto van een papieren factuur maakt. */
+    private function scanned(array $extra = []): array
+    {
+        return $extra + ['type' => 'project', 'naam' => 'Bouwservice Test', 'soort' => 'Zakelijk', 'mailadres' => 'info@bouwservice.example', 'btw_nummer' => 'NL123456789B01', 'klant_adres' => 'Kerkstraat 1', 'klant_postcode' => '1811 AA', 'klant_plaats' => 'Alkmaar',
+            'adres' => 'Dorpsweg 9', 'plaats' => 'Heiloo', 'soort_werk' => 'Stucwerk', 'stand' => 'klaar', 'bedrag' => 5021, 'btw_tarief' => 0,
+            'facturen' => [['nummer' => 'R2026260', 'datum' => '2026-12-18', 'vervaldatum' => '2027-01-01', 'bedrag' => 5021, 'omschrijving' => 'Stucwerk volgens afspraak', 'betaald' => true]]];
+    }
+
+    private function client(string $name): ?array
+    {
+        return collect((new StateReader($this->admin))->list('clients'))->firstWhere('naam', $name);
+    }
+
+    public function test_foto_inscannen_maakt_een_nieuwe_klant_met_een_project_dat_klaar_is(): void
+    {
+        $actions = $this->actions();
+        $actions->attachments = [['naam' => 'Scan.jpg', 'url' => '/os/bestanden/9582f7db-0edd-4ee8-b2e4-cc495ef27740']];
+        $list = [$this->scanned()];
+        $this->assertStringContainsString('klaar, opgeleverd 18-12-2026', $actions->check($list)[0]);
+        $this->assertSame([], $actions->execute($this->admin, $list)['rejected']);
+
+        $pid = 'PD-'.now()->year.'-0001';
+        $project = $this->row('projects/'.$pid);
+        $client = $this->client('Bouwservice Test');
+        $this->assertSame(['Kerkstraat 1', '1811 AA', 'Alkmaar', 'NL123456789B01'], [$client['adres'], $client['postcode'], $client['plaats'], $client['btw']]);
+        $this->assertSame([$client['id'], 'Dorpsweg 9', 'Heiloo', 8, 100, 0, true], [$project['clientId'], $project['adres'], $project['plaats'], $project['phase'], $project['progress'], $project['btwPct'], $project['achteraf']]);
+        $this->assertSame('Ingescand', $project['docs'][0]['cat']);
+
+        // de factuur houdt nummer en vervaldatum van het papier en schuift onze eigen nummering niet op
+        $invoice = $this->row('invoices/R2026260');
+        $this->assertSame(['betaald', '2027-01-01', 1, 'Scan.jpg'], [$invoice['status'], $invoice['verval'], $invoice['tFix'], $invoice['scan']['naam']]);
+        $this->assertSame(0, (int) ($this->row('seq')['fact'] ?? 0));
+
+        // het werk is al geweest: geen taken en geen mail
+        $this->assertSame([], (new StateReader($this->admin))->list('tasks'));
+        $this->assertSame([], (new StateReader($this->admin))->list('outbox'));
+    }
+
+    public function test_dezelfde_foto_nog_een_keer_geeft_geen_dubbele_klant_of_factuur(): void
+    {
+        $this->actions()->execute($this->admin, [$this->scanned()]);
+        $id = $this->client('Bouwservice Test')['id'];
+
+        foreach ([[$this->scanned(), 'Gebruik klant_id '.$id], [$this->scanned(['klant_id' => $id]), 'R2026260 staat al in het systeem'], [['type' => 'klant', 'naam' => 'Andere naam', 'mailadres' => 'INFO@bouwservice.example'], 'zelfde mailadres']] as [$action, $message]) {
+            try {
+                $this->actions()->check([$action]);
+                $this->fail('had geweigerd moeten worden: '.$message);
+            } catch (ActionException $e) {
+                $this->assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
+    public function test_nova_vult_een_klant_aan_en_boekt_een_bon_op_het_project(): void
+    {
+        $actions = $this->actions();
+        $actions->attachments = [['naam' => 'Bon.jpg', 'url' => '/os/bestanden/9582f7db-0edd-4ee8-b2e4-cc495ef27740']];
+        $list = [
+            ['type' => 'klant_bijwerken', 'klant_id' => 'c1', 'telefoon' => '06 12 34 56 78'],
+            ['type' => 'kosten', 'project_id' => 'PD-1', 'leverancier' => 'Bouwmarkt Test', 'nummer' => '88120-4', 'datum' => '2026-12-14', 'bedrag' => 150, 'kostensoort' => 'materiaal'],
+        ];
+        $this->assertCount(2, $actions->check($list));
+        $this->assertSame([], $actions->execute($this->admin, $list)['rejected']);
+
+        $this->assertSame(['Familie de Boer', '06 12 34 56 78', 'anna@example.nl'], array_values(array_intersect_key($this->row('clients/c1'), ['naam' => 1, 'tel' => 1, 'mail' => 1])));
+        $cost = $this->row('inkoop/88120-4');
+        $this->assertSame(['PD-1', 'ontvangen', 'm', 150.0], [$cost['pid'], $cost['status'], $cost['soort'], (float) $cost['bedrag']]);
+        $this->assertSame('Bon.jpg', $this->row('projects/PD-1')['docs'][0]['naam']);
+    }
+
+    public function test_alleen_wie_facturen_mag_maken_legt_een_ingescande_factuur_vast(): void
+    {
+        $uitvoerder = User::factory()->create(['role' => UserRole::Uitvoerder]);
+
+        $this->expectException(ActionException::class);
+        $this->expectExceptionMessage('mag geen facturen vastleggen');
+        $this->actions($uitvoerder)->check([$this->scanned()]);
+    }
+
+    public function test_foto_inscannen_is_voor_kantoor_en_zegt_eerlijk_dat_de_sleutel_ontbreekt(): void
+    {
+        config(['services.anthropic.key' => null]);
+        $scan = ['instructie' => 'Maak deze klant aan', 'bestanden' => [['type' => 'image/jpeg', 'data' => 'eA==']]];
+
+        foreach ([UserRole::Klant, UserRole::Onderaannemer] as $role) {
+            $this->actingAs(User::factory()->create(['role' => $role]))->postJson('/os/nova/foto', $scan)->assertForbidden();
+        }
+        $this->actingAs($this->admin)->postJson('/os/nova/foto', ['instructie' => ''] + $scan)->assertUnprocessable();
+        $this->actingAs($this->admin)->postJson('/os/nova/foto', ['bestanden' => [['type' => 'text/html', 'data' => 'eA==']]] + $scan)->assertUnprocessable();
+        $this->actingAs($this->admin)->postJson('/os/nova/foto', $scan)->assertStatus(503)->assertJsonPath('message', fn ($m) => str_contains($m, 'ANTHROPIC_API_KEY'));
+    }
+
+    public function test_een_bevestigde_scan_neemt_alleen_eigen_bestanden_mee_en_geeft_het_dossier_terug(): void
+    {
+        Cache::put('nova-voorstel:p2', ['user' => $this->admin->id, 'acties' => [$this->scanned()]], 60);
+
+        $this->actingAs($this->admin)->postJson('/os/nova/p2/bevestigen', ['bestanden' => [['naam' => 'x', 'url' => 'https://elders.example/x.jpg']]])->assertUnprocessable();
+        $this->actingAs($this->admin)->postJson('/os/nova/p2/bevestigen', ['bestanden' => [['naam' => 'Scan.jpg', 'url' => '/os/bestanden/9582f7db-0edd-4ee8-b2e4-cc495ef27740']]])
+            ->assertOk()->assertJsonPath('project', 'PD-'.now()->year.'-0001');
+    }
+
+    public function test_de_klant_krijgt_de_scan_van_zijn_factuur_niet(): void
+    {
+        $strip = new \ReflectionMethod(ClientScope::class, 'invoice');
+        $invoice = (object) ['nr' => 'R2026260', 'bedrag' => 5021, 'scan' => (object) ['naam' => 'Scan.jpg', 'url' => '/os/bestanden/x']];
+
+        $seen = $strip->invoke((new \ReflectionClass(ClientScope::class))->newInstanceWithoutConstructor(), $invoice);
+        $this->assertSame(['nr' => 'R2026260', 'bedrag' => 5021], (array) $seen);
+        $this->assertObjectHasProperty('scan', $invoice);
     }
 }

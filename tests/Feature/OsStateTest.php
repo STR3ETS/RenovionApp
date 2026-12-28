@@ -842,4 +842,22 @@ class OsStateTest extends TestCase
         $this->sync($partner, [['werkbonnen/WB-1', json_encode([...$saved, 'status' => 'goedgekeurd'])]]);
         $this->assertSame('controle', $this->row('werkbonnen/WB-1')['status']);
     }
+
+    public function test_een_scherm_dat_niet_goed_is_opgestart_kan_niet_alles_wissen(): void
+    {
+        $admin = $this->admin();
+        $this->sync($admin, [['clients/c1', '{"id":"c1","naam":"Familie de Boer"}'], ['clients/#order', '["c1"]'], ['projects/PD-1', '{"id":"PD-1","clientId":"c1"}'], ['projects/#order', '["PD-1"]']])->assertOk();
+
+        // een lege staat in de browser vraagt voor elke regel om hem te verwijderen, ook de lijsten zelf
+        $wipe = [['clients/c1', null], ['clients/#order', null], ['projects/PD-1', null], ['projects/#order', null], ['prefs', null]];
+        $answer = $this->sync($admin, $wipe)->assertOk()->json();
+
+        $this->assertCount(5, $answer['rejected']);
+        $this->assertSame('{"id":"PD-1","clientId":"c1"}', collect($answer['restore'])->mapWithKeys(fn ($r) => [$r[0] => $r[1]])['projects/PD-1'], 'het scherm krijgt de gegevens terug');
+        $this->assertSame('Familie de Boer', $this->row('clients/c1')['naam']);
+
+        // één project verwijderen kan gewoon
+        $this->sync($admin, [['projects/PD-1', null], ['projects/#order', '[]']])->assertOk()->assertJsonPath('rejected', []);
+        $this->assertNull($this->row('projects/PD-1'));
+    }
 }

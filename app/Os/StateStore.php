@@ -75,6 +75,12 @@ final class StateStore
      */
     public function apply(User $user, array $changes): array
     {
+        // De lijst met projecten of klanten zelf verdwijnt nooit, ook niet als hij leeg is. Vraagt een scherm daar toch om, dan is het
+        // niet goed opgestart en is alles wat het stuurt onbetrouwbaar: niets opslaan, het scherm krijgt de gegevens terug.
+        if (array_any($changes, fn ($c) => in_array($c[0] ?? '', ['projects/#order', 'clients/#order'], true) && ($c[1] ?? null) === null)) {
+            return ['rev' => $this->rev(), 'rejected' => array_map(fn ($c) => (string) ($c[0] ?? ''), $changes), 'accounts' => []];
+        }
+
         $rejected = [];
         $accepted = [];
 

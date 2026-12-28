@@ -35,7 +35,7 @@ final class Claude
     /**
      * Laat Claude werken tot er een antwoord is.
      *
-     * @return array{tekst: string, voorstellen: list<array<string, mixed>>, kosten: float, stappen: list<string>}
+     * @return array{tekst: string, slot: string, voorstellen: list<array<string, mixed>>, kosten: float, stappen: list<string>}
      */
     public function run(string $system, array $messages, ReadTools $read, Actions $actions, string $effort = 'medium', int $maxSteps = 8, string $proposalTool = 'voorstel'): array
     {
@@ -112,7 +112,7 @@ final class Claude
         }
         $text = $text ?: implode("\n\n", $said);
 
-        return ['tekst' => $text, 'voorstellen' => $proposals, 'kosten' => round($cost, 4), 'stappen' => $steps];
+        return ['tekst' => $text, 'slot' => $said ? end($said) : $text, 'voorstellen' => $proposals, 'kosten' => round($cost, 4), 'stappen' => $steps];
     }
 
     /** @return array{0: string, 1: bool} */
@@ -141,6 +141,7 @@ final class Claude
             'data' => (string) ($input['gebruikte_gegevens'] ?? ''),
             'gevolg' => (string) ($input['gevolgen'] ?? ''),
             'changes' => $lines,
+            'types' => array_values(array_unique(array_column($list, 'type'))),
             'acties' => $list,
             'safe' => Actions::isSafe($list),
         ];

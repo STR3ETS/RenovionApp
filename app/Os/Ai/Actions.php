@@ -18,10 +18,19 @@ use App\Os\StateStore;
  */
 final class Actions
 {
-    public const TYPES = ['taak', 'taak_bijwerken', 'afspraak', 'notitie', 'contactmoment', 'chatbericht', 'klantbericht', 'mail', 'inplannen', 'planning_wijzigen', 'begrotingsregel', 'begrotingsregel_toevoegen', 'begrotingsregel_verwijderen', 'begroting_opnieuw', 'begroting_vervangen', 'aanvraag', 'lead'];
+    public const TYPES = ['taak', 'taak_bijwerken', 'afspraak', 'notitie', 'contactmoment', 'chatbericht', 'klantbericht', 'mail', 'inplannen', 'planning_wijzigen', 'begrotingsregel', 'begrotingsregel_toevoegen', 'begrotingsregel_verwijderen', 'begroting_opnieuw', 'begroting_vervangen', 'aanvraag', 'lead', 'klant', 'klant_bijwerken', 'project', 'factuur', 'kosten'];
 
     /** Velden van een begrotingsregel: actieveld => veld in de regel (zie mkBegroting en calcB in app.js). */
     private const LINE_FIELDS = ['omschrijving' => 'd', 'hoeveelheid' => 'q', 'eenheid' => 'u', 'uren_per_eenheid' => 'n', 'materiaal_per_eenheid' => 'm', 'materieel_per_eenheid' => 'e', 'onderaanneming_per_eenheid' => 'o', 'vast_bedrag' => 'v'];
+
+    /** Klantgegevens: actieveld => veld op de klantkaart (zie klAdr en klExtra in app.js). */
+    private const CLIENT_FIELDS = ['contactpersoon' => 'contact', 'telefoon' => 'tel', 'telefoon_vast' => 'telVast', 'mailadres' => 'mail', 'klant_adres' => 'adres', 'klant_postcode' => 'postcode', 'klant_plaats' => 'plaats', 'kvk' => 'kvk', 'btw_nummer' => 'btw'];
+
+    /** Waar een nieuw project begint (actie project): fase in het dossier. */
+    private const STAGES = ['begroting' => 2, 'voorbereiding' => 5, 'uitvoering' => 6, 'klaar' => 8];
+
+    /** Rollen die facturen vastleggen, zoals invMag() in app.js (facturatie, financieel of offertes in het menu). */
+    private const INVOICE_ROLES = ['Superadmin', 'Directie', 'Administratie', 'Sales', 'Calculator', 'Projectleider'];
 
     /** Interne acties die Nova of een agent zelf mag uitvoeren als de instelling dat toestaat. */
     public const SAFE = ['taak', 'taak_bijwerken', 'notitie', 'contactmoment', 'chatbericht', 'afspraak'];
@@ -37,6 +46,15 @@ final class Actions
 
     /** Het project dat de laatste aanvraag-actie maakte (voor de website-ingang). */
     public ?string $lastProjectId = null;
+
+    /** De klant die de laatste actie maakte of bijwerkte. */
+    public ?string $lastClientId = null;
+
+    /** @var list<array{naam: string, url: string}> foto's of pdf's waar het voorstel op is gebaseerd ("Foto inscannen"); komen bij de documenten van het dossier */
+    public array $attachments = [];
+
+    /** @var array<string, string> klanten die in deze ronde zijn gemaakt: naam => id */
+    private array $newClients = [];
 
     public function __construct(private readonly StateReader $s, private readonly string $today) {}
 
@@ -61,7 +79,7 @@ final class Actions
                         'items' => [
                             'type' => 'object',
                             'properties' => [
-                                'type' => ['type' => 'string', 'enum' => self::TYPES, 'description' => 'taak: nieuwe taak. taak_bijwerken: status, eigenaar, deadline of prioriteit van een taak. afspraak: in de agenda. notitie: aantekening in het dossier. contactmoment: gebeld, mail, WhatsApp of voicemail vastleggen. chatbericht: bericht in de teamchat. klantbericht: bericht aan de klant in het klantportaal. mail: e-mail aan iemand (komt in de outbox). inplannen: medewerker op een project inplannen. planning_wijzigen: planningsblok verplaatsen. begrotingsregel: een bestaande begrotingsregel wijzigen (omschrijving, hoeveelheid, eenheid en/of prijzen; alleen wat je meegeeft verandert). begrotingsregel_toevoegen: nieuwe regel in een hoofdstuk (hoofdstuk = code of naam; bestaat het niet, geef dan ook hoofdstuk_naam en het wordt gemaakt). begrotingsregel_verwijderen: regel_id weghalen. begroting_vervangen: een hele begroting in één keer neerzetten uit een geplakte of besproken begroting of offerte (hoofdstukken met regels); vervangt de regels van de huidige begroting (de oude blijft bewaard) of maakt een nieuwe begroting als er nog geen is. begroting_opnieuw: de hele begroting eruit halen zodat de calculator opnieuw begint (de oude blijft bewaard in het archief van het dossier; tekst = reden). aanvraag: nieuwe klant met een concrete klus; maakt meteen een projectdossier. lead: iemand die we als klant willen binnenhalen maar die nog geen concrete klus heeft; komt in het CRM zonder dossier (naam, en als ze bekend zijn contactpersoon, telefoon, mailadres, plaats, soort_werk als interesse, budget als verwachte waarde, tekst als notitie, datum en tijd voor de eerste opvolging).'],
+                                'type' => ['type' => 'string', 'enum' => self::TYPES, 'description' => 'taak: nieuwe taak. taak_bijwerken: status, eigenaar, deadline of prioriteit van een taak. afspraak: in de agenda. notitie: aantekening in het dossier. contactmoment: gebeld, mail, WhatsApp of voicemail vastleggen. chatbericht: bericht in de teamchat. klantbericht: bericht aan de klant in het klantportaal. mail: e-mail aan iemand (komt in de outbox). inplannen: medewerker op een project inplannen. planning_wijzigen: planningsblok verplaatsen. begrotingsregel: een bestaande begrotingsregel wijzigen (omschrijving, hoeveelheid, eenheid en/of prijzen; alleen wat je meegeeft verandert). begrotingsregel_toevoegen: nieuwe regel in een hoofdstuk (hoofdstuk = code of naam; bestaat het niet, geef dan ook hoofdstuk_naam en het wordt gemaakt). begrotingsregel_verwijderen: regel_id weghalen. begroting_vervangen: een hele begroting in één keer neerzetten uit een geplakte of besproken begroting of offerte (hoofdstukken met regels); vervangt de regels van de huidige begroting (de oude blijft bewaard) of maakt een nieuwe begroting als er nog geen is. begroting_opnieuw: de hele begroting eruit halen zodat de calculator opnieuw begint (de oude blijft bewaard in het archief van het dossier; tekst = reden). aanvraag: nieuwe klant met een concrete klus; maakt meteen een projectdossier. lead: iemand die we als klant willen binnenhalen maar die nog geen concrete klus heeft; komt in het CRM zonder dossier (naam, en als ze bekend zijn contactpersoon, telefoon, mailadres, plaats, soort_werk als interesse, budget als verwachte waarde, tekst als notitie, datum en tijd voor de eerste opvolging). klant: alleen een nieuwe klant op de klantenlijst, zonder dossier. klant_bijwerken: gegevens van een bestaande klant (klant_id) aanvullen of wijzigen. project: een projectdossier zonder aanvraagstraat, voor een bestaande klant (klant_id) of meteen met een nieuwe klant (naam en klantgegevens in dezelfde actie, dan geen losse actie klant); stand zegt waar het begint, en facturen die er al zijn gaan mee in facturen. factuur: een factuur van Renovion die buiten dit systeem al is gemaakt vastleggen bij een bestaand project (project_id en facturen); er gaat niets naar de klant. kosten: een bon of inkoopfactuur van een leverancier boeken op een project (project_id, leverancier, bedrag excl. btw, datum, nummer, kostensoort).'],
                                 'titel' => ['type' => 'string'],
                                 'tekst' => ['type' => 'string', 'description' => 'Inhoud van notitie, bericht of mail, of omschrijving van een taak.'],
                                 'project_id' => ['type' => 'string'],
@@ -77,7 +95,7 @@ final class Actions
                                 'eind' => $date,
                                 'tijd' => ['type' => 'string', 'description' => 'UU:MM'],
                                 'duur_minuten' => ['type' => 'integer'],
-                                'soort' => ['type' => 'string', 'description' => 'afspraak: afspraak, terug, intake of overleg. contactmoment: gebeld, geen (geen gehoor), voicemail, mail of wa. aanvraag en lead: Particulier of Zakelijk.'],
+                                'soort' => ['type' => 'string', 'description' => 'afspraak: afspraak, terug, intake of overleg. contactmoment: gebeld, geen (geen gehoor), voicemail, mail of wa. aanvraag, lead, klant en project: Particulier of Zakelijk.'],
                                 'status' => ['type' => 'string', 'enum' => ['open', 'todo', 'bezig', 'wacht', 'afgerond']],
                                 'prioriteit' => ['type' => 'string', 'enum' => ['laag', 'normaal', 'hoog']],
                                 'aan' => ['type' => 'string', 'description' => 'E-mailadres'],
@@ -101,14 +119,35 @@ final class Actions
                                         'onderaanneming_per_eenheid' => ['type' => 'number'], 'vast_bedrag' => ['type' => 'number'],
                                     ], 'required' => ['omschrijving']]],
                                 ], 'required' => ['naam', 'regels']]],
-                                'naam' => ['type' => 'string', 'description' => 'Aanvraag of lead: naam van de klant (Familie ... of bedrijfsnaam)'],
+                                'naam' => ['type' => 'string', 'description' => 'Aanvraag, lead, klant of project: naam van de klant (Familie ... of bedrijfsnaam)'],
+                                'klant_id' => ['type' => 'string', 'description' => 'Id van een bestaande klant (klant_bijwerken, project, aanvraag)'],
                                 'contactpersoon' => ['type' => 'string'],
                                 'telefoon' => ['type' => 'string'],
+                                'telefoon_vast' => ['type' => 'string'],
                                 'mailadres' => ['type' => 'string'],
-                                'adres' => ['type' => 'string'],
-                                'plaats' => ['type' => 'string'],
+                                'klant_adres' => ['type' => 'string', 'description' => 'Straat en huisnummer van de klant zelf (het adres op de factuur), niet het werkadres'],
+                                'klant_postcode' => ['type' => 'string'],
+                                'klant_plaats' => ['type' => 'string'],
+                                'kvk' => ['type' => 'string', 'description' => 'KvK-nummer van de klant'],
+                                'btw_nummer' => ['type' => 'string', 'description' => 'Btw-nummer van de klant'],
+                                'adres' => ['type' => 'string', 'description' => 'Werkadres: straat en huisnummer waar het werk is'],
+                                'plaats' => ['type' => 'string', 'description' => 'Plaats van het werkadres'],
                                 'soort_werk' => ['type' => 'string', 'description' => 'Badkamerrenovatie, Keukenrenovatie, Aanbouw, Dakkapel, Renovatie, Verbouwing, Nieuwbouw, Onderhoud, Stucwerk, Schilderwerk, Tegelwerk, Elektrawerk, Loodgieterswerk, Dakwerk of Gevelisolatie. Meer dan één soort werk: met een komma ertussen, bijvoorbeeld "Badkamerrenovatie, Stucwerk".'],
                                 'budget' => ['type' => 'number'],
+                                'stand' => ['type' => 'string', 'enum' => array_keys(self::STAGES), 'description' => 'Alleen bij project. begroting: er moet nog een offerte komen. voorbereiding: opdracht is gegeven, moet nog worden ingepland. uitvoering: het werk loopt. klaar: het werk is gedaan en opgeleverd.'],
+                                'bedrag' => ['type' => 'number', 'description' => 'project: afgesproken prijs excl. btw. kosten: bedrag excl. btw.'],
+                                'btw_tarief' => ['type' => 'number', 'enum' => [0, 9, 21], 'description' => 'Alleen bij project: 0 = btw verlegd. Weglaten als het niet bekend is.'],
+                                'referentie' => ['type' => 'string', 'description' => 'Referentie of werkbonnummer van de klant'],
+                                'facturen' => ['type' => 'array', 'description' => 'Bij project en factuur: facturen van Renovion aan de klant die al bestaan', 'items' => ['type' => 'object', 'properties' => [
+                                    'nummer' => ['type' => 'string', 'description' => 'Factuurnummer precies zoals het er staat'], 'datum' => $date, 'vervaldatum' => $date,
+                                    'bedrag' => ['type' => 'number', 'description' => 'Bedrag excl. btw'], 'omschrijving' => ['type' => 'string'],
+                                    'betaald' => ['type' => 'boolean', 'description' => 'true als op het document staat (ook met pen) of de gebruiker zegt dat hij betaald is'],
+                                    'betaald_op' => ['description' => 'JJJJ-MM-DD, alleen als die datum bekend is'] + $date,
+                                    'foto' => ['type' => 'integer', 'description' => 'Op de hoeveelste foto deze factuur staat, 1 is de eerste'],
+                                ], 'required' => ['nummer', 'datum', 'bedrag', 'betaald']]],
+                                'leverancier' => ['type' => 'string', 'description' => 'Alleen bij kosten'],
+                                'nummer' => ['type' => 'string', 'description' => 'Alleen bij kosten: bon- of factuurnummer'],
+                                'kostensoort' => ['type' => 'string', 'enum' => ['materiaal', 'onderaanneming', 'materieel', 'overig']],
                             ],
                             'required' => ['type'],
                         ],
@@ -180,8 +219,124 @@ final class Actions
                 ?? ($this->newChapters($a) ? null : 'ontbreekt: hoofdstukken met regels (omschrijving, hoeveelheid, eenheid en prijzen)'),
             'aanvraag' => $need('naam') ?? (empty($a['mailadres']) || filter_var($a['mailadres'], FILTER_VALIDATE_EMAIL) ? null : 'mailadres is ongeldig'),
             'lead' => $need('naam') ?? (empty($a['mailadres']) || filter_var($a['mailadres'], FILTER_VALIDATE_EMAIL) ? null : 'mailadres is ongeldig') ?? $person($a['eigenaar'] ?? null) ?? ($date($a['datum'] ?? null) ? null : 'datum moet JJJJ-MM-DD zijn'),
+            'klant' => $need('naam') ?? $this->clientProblem($a),
+            'klant_bijwerken' => $need('klant_id') ?? ($this->s->client((string) $a['klant_id']) ? null : 'klant '.$a['klant_id'].' bestaat niet') ?? $this->contactProblem($a)
+                ?? ($this->clientFields($a) ? null : 'geef minstens een gegeven dat verandert (contactpersoon, telefoon, mailadres, klant_adres, klant_postcode, klant_plaats, kvk of btw_nummer)'),
+            'project' => $this->projectProblem($a),
+            'factuur' => $project(true) ?? (empty($a['facturen']) ? 'ontbreekt: facturen' : null) ?? $this->invoiceProblem($a),
+            'kosten' => $need('leverancier', 'bedrag') ?? $project(true) ?? ($date($a['datum'] ?? null) ? null : 'datum moet JJJJ-MM-DD zijn') ?? ((float) $a['bedrag'] > 0 ? null : 'bedrag moet hoger zijn dan 0')
+                ?? (($a['nummer'] ?? '') !== '' && $this->s->find('inkoop', 'nr', self::number($a['nummer'])) ? 'inkoopfactuur '.$a['nummer'].' is al geboekt' : null),
             default => 'onbekend type',
         };
+    }
+
+    /** Klopt wat er over een klant is ingevuld? */
+    private function contactProblem(array $a): ?string
+    {
+        return match (true) {
+            ! empty($a['mailadres']) && ! filter_var($a['mailadres'], FILTER_VALIDATE_EMAIL) => 'mailadres is ongeldig',
+            ! empty($a['soort']) && ! in_array($a['soort'], ['Particulier', 'Zakelijk'], true) => 'soort moet Particulier of Zakelijk zijn',
+            default => null,
+        };
+    }
+
+    /** Een nieuwe klant: niet als hij er al is (zelfde naam, mailadres, KvK- of btw-nummer). */
+    private function clientProblem(array $a): ?string
+    {
+        if ($error = $this->contactProblem($a)) {
+            return $error;
+        }
+        $same = fn (mixed $x, mixed $y) => ($n = fn ($v) => preg_replace('/[^a-z0-9@]/', '', mb_strtolower((string) $v)))($x) !== '' && $n($x) === $n($y);
+        foreach ($this->s->list('clients') as $c) {
+            $why = array_keys(array_filter([
+                'naam' => $same($a['naam'] ?? '', $c['naam'] ?? ''), 'mailadres' => $same($a['mailadres'] ?? '', $c['mail'] ?? ''),
+                'KvK-nummer' => $same($a['kvk'] ?? '', $c['kvk'] ?? ''), 'btw-nummer' => $same($a['btw_nummer'] ?? '', $c['btw'] ?? ''),
+            ]));
+            if ($why) {
+                return 'deze klant bestaat al: '.$c['id'].' '.($c['naam'] ?? '').' (zelfde '.implode(' en ', $why).'). Gebruik klant_id '.$c['id'].' en zeg de gebruiker dat de klant er al was';
+            }
+        }
+
+        return null;
+    }
+
+    private function projectProblem(array $a): ?string
+    {
+        $dates = array_filter([$a['start'] ?? null, $a['eind'] ?? null]);
+
+        return match (true) {
+            ! empty($a['klant_id']) => $this->s->client((string) $a['klant_id']) ? null : 'klant '.$a['klant_id'].' bestaat niet',
+            trim((string) ($a['naam'] ?? '')) === '' => 'ontbreekt: klant_id van een bestaande klant, of naam van een nieuwe klant',
+            default => $this->clientProblem($a),
+        } ?? match (true) {
+            ! isset(self::STAGES[$a['stand'] ?? '']) => 'ontbreekt: stand ('.implode(', ', array_keys(self::STAGES)).')',
+            isset($a['btw_tarief']) && ! in_array((float) $a['btw_tarief'], [0.0, 9.0, 21.0], true) => 'btw_tarief moet 0, 9 of 21 zijn',
+            count(array_filter($dates, fn ($d) => ! self::isDate($d))) > 0 => 'start en eind moeten JJJJ-MM-DD zijn',
+            count($dates) === 2 && $a['start'] > $a['eind'] => 'start moet voor eind liggen',
+            ($a['bedrag'] ?? 0) < 0 => 'bedrag mag niet negatief zijn',
+            ! empty($a['eigenaar']) && ! $this->s->person($a['eigenaar']) => 'medewerker '.$a['eigenaar'].' bestaat niet',
+            $a['stand'] === 'begroting' && ! empty($a['facturen']) => 'een project dat nog een offerte krijgt, heeft nog geen facturen; kies een andere stand',
+            default => null,
+        } ?? $this->invoiceProblem($a);
+    }
+
+    /** De facturen in een voorstel: volledig, nog niet in het systeem, en alleen door wie facturen mag maken. */
+    private function invoiceProblem(array $a): ?string
+    {
+        $seen = [];
+        foreach ((array) ($a['facturen'] ?? []) as $i) {
+            $nr = self::number($i['nummer'] ?? '');
+            $error = match (true) {
+                ! $this->mayInvoice() => 'deze gebruiker mag geen facturen vastleggen (dat doen administratie, sales, calculatie, projectleiding of directie); laat de factuur weg en zeg dat',
+                $nr === '' => 'ontbreekt: nummer van de factuur',
+                ! self::isDate($i['datum'] ?? null) => 'factuur '.$nr.': datum moet JJJJ-MM-DD zijn',
+                ! empty($i['vervaldatum']) && ! self::isDate($i['vervaldatum']) => 'factuur '.$nr.': vervaldatum moet JJJJ-MM-DD zijn',
+                ! empty($i['betaald_op']) && ! self::isDate($i['betaald_op']) => 'factuur '.$nr.': betaald_op moet JJJJ-MM-DD zijn',
+                ! is_numeric($i['bedrag'] ?? null) || (float) $i['bedrag'] <= 0 => 'factuur '.$nr.': bedrag excl. btw ontbreekt',
+                isset($seen[$nr]) || $this->s->find('invoices', 'nr', $nr) !== null => 'factuur '.$nr.' staat al in het systeem; neem hem niet nog eens op en zeg dat',
+                default => null,
+            };
+            if ($error) {
+                return $error;
+            }
+            $seen[$nr] = true;
+        }
+
+        return null;
+    }
+
+    private function mayInvoice(): bool
+    {
+        $label = Roles::label($this->s->user);
+
+        return array_any(self::INVOICE_ROLES, fn ($role) => Roles::is($label, $role));
+    }
+
+    private static function isDate(mixed $d): bool
+    {
+        return is_string($d) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $d, $m) === 1 && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+    }
+
+    /** Een nummer van papier als sleutel: zonder schuine streep of rare tekens (die horen niet in een pad). */
+    private static function number(mixed $nr): string
+    {
+        return mb_substr(trim((string) preg_replace('/[^\p{L}\p{N}._ -]+/u', '-', trim((string) $nr)), ' -'), 0, 60);
+    }
+
+    /** De klantgegevens uit een actie in de vorm van de klantkaart; alleen wat is ingevuld. */
+    private function clientFields(array $a): array
+    {
+        $out = [];
+        foreach (self::CLIENT_FIELDS as $from => $to) {
+            if (isset($a[$from]) && trim((string) $a[$from]) !== '') {
+                $out[$to] = trim((string) $a[$from]);
+            }
+        }
+        if (isset($out['postcode']) && preg_match('/^(\d{4})\s*([a-z]{2})$/i', $out['postcode'], $m)) {
+            $out['postcode'] = $m[1].' '.strtoupper($m[2]);
+        }
+
+        return $out;
     }
 
     private function people(array $ids): ?string
@@ -308,8 +463,69 @@ final class Actions
                 .(($this->s->project($a['project_id'])['offerte'] ?? null) ? ', de conceptofferte vervalt ook' : '').'; de oude blijft bewaard in het dossier'.(($a['tekst'] ?? '') ? '. Reden: '.$a['tekst'] : ''),
             'aanvraag' => 'Nieuwe aanvraag en klant "'.$a['naam'].'"'.(($a['soort_werk'] ?? '') ? ', '.$a['soort_werk'] : '').(($a['plaats'] ?? '') ? ' in '.$a['plaats'] : ''),
             'lead' => 'Nieuwe lead "'.$a['naam'].'" in het CRM, nog zonder dossier'.(($a['soort_werk'] ?? '') ? ', interesse in '.$a['soort_werk'] : '').(($a['plaats'] ?? '') ? ', '.$a['plaats'] : '').(($a['datum'] ?? '') ? ', opvolgen op '.$date($a['datum']) : ''),
+            'klant' => 'Nieuwe klant '.$this->clientText($a),
+            'klant_bijwerken' => 'Klant "'.($this->s->client($a['klant_id'])['naam'] ?? $a['klant_id']).'" bijwerken: '.implode(', ', $this->clientFields($a)),
+            'project' => (function () use ($a, $date) {
+                $f = array_values((array) ($a['facturen'] ?? []));
+                $klant = empty($a['klant_id']) ? 'nieuwe klant '.$this->clientText($a) : 'klant "'.($this->s->client($a['klant_id'])['naam'] ?? $a['klant_id']).'"';
+                $stand = ['begroting' => 'begint bij de begroting', 'voorbereiding' => 'opdracht gegeven, nog in te plannen', 'uitvoering' => 'in uitvoering', 'klaar' => 'klaar'][$a['stand']];
+                $bedrag = $this->projectAmount($a);
+                $werk = trim(($a['adres'] ?? '').', '.($a['plaats'] ?? ''), ', ');
+
+                return 'Nieuw project "'.$this->projectName((string) ($a['soort_werk'] ?? ''), $this->clientName($a)).'" ('.$stand.($a['stand'] === 'klaar' ? ', opgeleverd '.$date($this->doneOn($a)) : '').') voor '.$klant
+                    .($werk !== '' ? '; werkadres '.$werk : '').($bedrag > 0 ? '; opdrachtsom '.StateReader::euro($bedrag).' excl. btw' : '; nog zonder bedrag').', btw '.($this->projectBtw($a) ? $this->projectBtw($a).'%' : 'verlegd (0%)')
+                    .($f ? '; '.implode('; ', array_map(fn ($i) => $this->invoiceText($i), $f)) : '');
+            })(),
+            'factuur' => implode('; ', array_map(fn ($i) => ucfirst($this->invoiceText($i)), array_values((array) $a['facturen']))).$p(),
+            'kosten' => 'Inkoopfactuur of bon van '.$a['leverancier'].(($a['nummer'] ?? '') ? ' ('.$a['nummer'].')' : '').' boeken'.$p().': '.StateReader::euro((float) $a['bedrag']).' excl. btw, '.($a['kostensoort'] ?? 'materiaal'),
             default => $a['type'],
         };
+    }
+
+    private function clientText(array $a): string
+    {
+        $f = $this->clientFields($a);
+        $address = implode(', ', array_filter([$f['adres'] ?? '', trim(($f['postcode'] ?? '').' '.($f['plaats'] ?? ''))]));
+
+        return '"'.trim((string) $a['naam']).'" ('.implode(', ', array_filter([
+            $a['soort'] ?? 'Particulier', isset($f['contact']) ? 'contact '.$f['contact'] : '', $address, $f['mail'] ?? '', $f['tel'] ?? '', $f['telVast'] ?? '',
+            isset($f['kvk']) ? 'KvK '.$f['kvk'] : '', isset($f['btw']) ? 'btw-nummer '.$f['btw'] : '',
+        ])).')';
+    }
+
+    private function invoiceText(array $i): string
+    {
+        $d = fn (string $x) => date('j-n-Y', strtotime($x));
+
+        return 'factuur '.self::number($i['nummer']).' van '.$d($i['datum']).', '.StateReader::euro((float) $i['bedrag']).' excl. btw, '
+            .(! empty($i['betaald']) ? 'betaald'.(! empty($i['betaald_op']) ? ' op '.$d($i['betaald_op']) : '') : 'nog niet betaald'.(! empty($i['vervaldatum']) ? ', vervalt '.$d($i['vervaldatum']) : ''));
+    }
+
+    private function clientName(array $a): string
+    {
+        return empty($a['klant_id']) ? (string) ($a['naam'] ?? '') : (string) ($this->s->client($a['klant_id'])['naam'] ?? '');
+    }
+
+    /** De opdrachtsom: wat is afgesproken, anders wat er is gefactureerd. */
+    private function projectAmount(array $a): float
+    {
+        return round((float) (($a['bedrag'] ?? 0) ?: array_sum(array_map(fn ($i) => (float) ($i['bedrag'] ?? 0), (array) ($a['facturen'] ?? [])))), 2);
+    }
+
+    /** Het btw-tarief: wat er staat, anders de standaardregel (zakelijk verlegd, verder 21%). */
+    private function projectBtw(array $a): int
+    {
+        $zakelijk = (empty($a['klant_id']) ? ($a['soort'] ?? '') : ($this->s->client($a['klant_id'])['soort'] ?? '')) === 'Zakelijk';
+
+        return isset($a['btw_tarief']) ? (int) $a['btw_tarief'] : ($zakelijk ? 0 : 21);
+    }
+
+    /** Wanneer een klaar project is opgeleverd: de einddatum, anders de datum van de laatste factuur, anders vandaag. */
+    private function doneOn(array $a): string
+    {
+        $dates = array_filter(array_column((array) ($a['facturen'] ?? []), 'datum'));
+
+        return ($a['eind'] ?? '') ?: ($dates ? max($dates) : $this->today);
     }
 
     /** De hoofdstukken van begroting_vervangen in de vorm van de begrotingstool (lege hoofdstukken en regels vallen weg). */
@@ -387,6 +603,7 @@ final class Actions
         $this->check($actions);
         $this->changes = [];
         $this->cache = [];
+        $this->newClients = [];
         $actor = $agent ? ucfirst($agent).' (agent)' : $this->s->myName();
         $done = [];
 
@@ -394,6 +611,7 @@ final class Actions
             $this->apply($a, $actor, $agent);
             $done[] = $this->describe($a);
         }
+        $this->attach($actions);
 
         $result = app(StateStore::class)->apply($user, array_map(fn ($path, $json) => [$path, $json], array_keys($this->changes), $this->changes));
 
@@ -565,7 +783,177 @@ final class Actions
             case 'lead':
                 $this->createCrmLead($a);
                 break;
+            case 'klant':
+                $this->createClient($a);
+                break;
+            case 'klant_bijwerken':
+                $this->lastClientId = (string) $a['klant_id'];
+                $this->update('clients/'.$a['klant_id'], fn (array $c) => array_merge($c, $this->clientFields($a), empty($a['soort']) ? [] : ['soort' => $a['soort']]));
+                break;
+            case 'project':
+                $this->createProject($a, $actor);
+                break;
+            case 'factuur':
+                foreach (array_values((array) $a['facturen']) as $i) {
+                    $this->addInvoice($pid, $i, -1);
+                    $note('Factuur '.self::number($i['nummer']).' van '.date('j-n-Y', strtotime($i['datum'])).' vastgelegd ('.$actor.')');
+                }
+                break;
+            case 'kosten':
+                $nr = self::number($a['nummer'] ?? '') ?: 'INK-'.strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
+                $day = $a['datum'] ?? $this->today;
+                // Zelfde vorm als "Kosten boeken" in het dossier (bgSave in app.js)
+                $this->add('inkoop', ['nr' => $nr, 'lev' => $a['leverancier'], 'pid' => $pid, 'po' => '', 'datum' => $day, 'verval' => date('Y-m-d', strtotime($day.' +30 days')), 'bedrag' => round((float) $a['bedrag'], 2), 'status' => 'ontvangen',
+                    'soort' => ['materiaal' => 'm', 'onderaanneming' => 'o', 'materieel' => 'e', 'overig' => 'v'][$a['kostensoort'] ?? 'materiaal'] ?? 'm', 'ch' => '', 'file' => $this->attachments[0]['naam'] ?? '', 'byBg' => true] + (isset($this->attachments[0]) ? ['url' => $this->attachments[0]['url']] : []), false);
+                $note('Inkoopfactuur '.$nr.' van '.$a['leverancier'].' ('.StateReader::euro((float) $a['bedrag']).') toegevoegd ('.$actor.')', 'vio');
+                break;
         }
+    }
+
+    /** De ingescande foto's bij de documenten van elk dossier waar het voorstel over ging (intern: de klant ziet deze categorie niet). */
+    private function attach(array $actions): void
+    {
+        if (! $this->attachments) {
+            return;
+        }
+        $pids = array_unique(array_filter([$this->lastProjectId, ...array_map(fn ($a) => strtoupper((string) ($a['project_id'] ?? '')), $actions)]));
+        foreach ($pids as $pid) {
+            $this->update('projects/'.$pid, function (array $p) {
+                $p['docs'] = [...array_map(fn ($f) => ['naam' => $f['naam'], 'cat' => 'Ingescand', 'datum' => $this->today, 'url' => $f['url']], $this->attachments), ...array_values((array) ($p['docs'] ?? []))];
+
+                return $p;
+            });
+        }
+    }
+
+    /** Een nieuwe klant op de klantenlijst; dezelfde naam in één voorstel is dezelfde klant. */
+    private function createClient(array $a, array $extra = []): string
+    {
+        $key = mb_strtolower(trim((string) $a['naam']));
+        if (isset($this->newClients[$key])) {
+            return $this->lastClientId = $this->newClients[$key];
+        }
+        $zakelijk = ($a['soort'] ?? '') === 'Zakelijk';
+        $numbers = array_map(fn ($c) => (int) preg_replace('/\D/', '', (string) ($c['nr'] ?? '')), $this->s->list('clients'));
+        $id = $this->id('c');
+        $this->add('clients', [...['id' => $id, 'naam' => trim((string) $a['naam']), 'soort' => $zakelijk ? 'Zakelijk' : 'Particulier', 'contact' => trim((string) $a['naam']), 'tel' => '', 'mail' => '', 'plaats' => (string) ($a['plaats'] ?? ''), 'bron' => (string) ($a['bron'] ?? ''),
+            'nr' => 'K-'.(max([1000, ...$numbers]) + 1 + count($this->newClients)), 'betaal' => $zakelijk ? 30 : 14, 'herinnering' => true, 'token' => bin2hex(random_bytes(4))], ...$this->clientFields($a), ...$extra], false);
+
+        return $this->lastClientId = $this->newClients[$key] = $id;
+    }
+
+    /**
+     * Een project zonder aanvraagstraat (zie "Nieuw project" en "Klus aanmelden" in app.js). Is het werk al gedaan, dan staat het
+     * meteen bij Klaar met `achteraf`: de automations maken er dan geen klantupdates, taken of facturen meer voor.
+     */
+    private function createProject(array $a, string $actor): void
+    {
+        $stage = $a['stand'];
+        $done = $stage === 'klaar';
+        $year = substr($this->today, 0, 4);
+        $btw = $this->projectBtw($a);
+        $sum = $this->projectAmount($a);
+        $clientId = empty($a['klant_id']) ? $this->createClient($a) : (string) $a['klant_id'];
+        $this->lastClientId = $clientId;
+        $client = (array) $this->current('clients/'.$clientId);
+        $by = (string) (($client['contact'] ?? '') ?: ($client['naam'] ?? ''));
+
+        $seq = $this->whole('seq');
+        $seq['pd'] = (int) ($seq['pd'] ?? 0) + 1;
+        $pid = $this->lastProjectId = 'PD-'.$year.'-'.str_pad((string) $seq['pd'], 4, '0', STR_PAD_LEFT);
+
+        $invoices = array_values((array) ($a['facturen'] ?? []));
+        $total = array_sum(array_map(fn ($i) => (float) $i['bedrag'], $invoices));
+        $klus = $stage !== 'begroting';
+        $terms = match (true) {
+            ! $klus => [['oms' => 'Bij opdracht', 'pct' => 40], ['oms' => 'Bij start uitvoering', 'pct' => 40], ['oms' => 'Bij oplevering', 'pct' => 20]],
+            // Elke factuur is een termijn; wat er van de opdrachtsom overblijft, moet nog gefactureerd worden.
+            $invoices && $sum > 0 => [...array_map(fn ($i) => ['oms' => ($i['omschrijving'] ?? '') ?: 'Factuur '.self::number($i['nummer']), 'pct' => round((float) $i['bedrag'] / $sum * 100, 4)], $invoices),
+                ...($sum - $total > 0.01 ? [['oms' => 'Restant', 'pct' => round(($sum - $total) / $sum * 100, 4)]] : [])],
+            default => [['oms' => 'Na uitvoering', 'pct' => 100]],
+        };
+        $end = $done ? $this->doneOn($a) : ($a['eind'] ?? $a['start'] ?? null);
+        $start = $a['start'] ?? ($done ? $end : null);
+
+        $offer = null;
+        if ($klus) {
+            $seq['ren'] = (int) ($seq['ren'] ?? 0) + 1;
+            $agreed = min(array_filter([$a['start'] ?? null, ...array_column($invoices, 'datum'), $this->today]));
+            $offer = ['nr' => 'REN-'.$year.'-'.str_pad((string) $seq['ren'], 4, '0', STR_PAD_LEFT), 'versie' => 1, 'status' => 'geaccepteerd', 'basis' => $sum, 'zonder' => true, 'klus' => true, 'accepted' => $agreed, 'signedBy' => $by]
+                + (empty($a['referentie']) ? [] : ['ref' => (string) $a['referentie']]);
+        }
+        $this->setWhole('seq', $seq);
+
+        $leader = ($a['eigenaar'] ?? '') ?: $this->firstWithRole('Projectleider', 'Directie', 'Superadmin');
+        $types = self::types((string) ($a['soort_werk'] ?? ''));
+        $name = $this->projectName((string) ($a['soort_werk'] ?? ''), (string) ($client['naam'] ?? ''));
+        $this->add('projects', [
+            'id' => $pid, 'naam' => $name, 'clientId' => $clientId, 'adres' => (string) ($a['adres'] ?? ''), 'plaats' => (string) (($a['plaats'] ?? '') ?: ($client['plaats'] ?? '')), 'type' => $types ? implode(', ', $types) : 'Renovatie',
+            'phase' => self::STAGES[$stage], 'route' => $klus ? 'klus' : 'direct', 'leider' => $leader, 'progress' => $done ? 100 : 0, 'planned' => $done ? 100 : 0, 'kleur' => count($this->s->list('projects')) % 6, 'waarde' => $sum,
+            'termijnen' => $terms, 'begroting' => null, 'offerte' => $offer, 'docs' => [], 'activity' => [['d' => $this->today, 't' => $done ? 'Afgerond project achteraf ingevoerd met Nova ('.$actor.')' : 'Project aangemaakt met Nova ('.$actor.')', 'k' => 'blue']],
+            'bron' => (string) ($client['bron'] ?? ''), 'btwPct' => $btw, 'intake' => ['wensen' => (string) ($a['tekst'] ?? '')], 'kosten' => 0,
+            'uren' => [], 'regieMat' => [], 'mw' => [], 'contract' => 'aangenomen', 'regieTarief' => 55, 'bouw' => ['gpi' => false, 'kantoor' => false, 'klus' => false, 'contact' => '', 'pakket' => null],
+        ] + array_filter(['start' => $start, 'eind' => $end, 'achteraf' => $done ?: null]));
+
+        foreach ($invoices as $i => $invoice) {
+            $this->addInvoice($pid, $invoice, $i);
+        }
+        if ($stage === 'begroting' || $stage === 'voorbereiding') {
+            $calc = $stage === 'begroting';
+            $this->add('tasks', ['id' => $this->id('t'), 'titel' => ($calc ? 'Offerte maken: ' : 'Klus inplannen: ').$name, 'pid' => $pid, 'eig' => $calc ? $this->firstWithRole('Calculator', 'Directie', 'Superadmin') : $this->firstWithRole('Werkvoorbereider', 'Projectleider', 'Directie', 'Superadmin'),
+                'dl' => date('Y-m-d', strtotime($this->today.($calc ? ' +2 days' : ' +1 day'))), 'status' => 'todo', 'prio' => 'hoog', 'oms' => trim('Project aangemaakt met Nova, zonder aanvraag. '.($a['tekst'] ?? '')), 'checklist' => []]);
+        }
+    }
+
+    /** Een factuur die buiten het systeem al is gemaakt: het nummer blijft, de eigen reeks telt niet door en er gaat geen mail uit. */
+    private function addInvoice(string $pid, array $i, int $term): void
+    {
+        $paid = ! empty($i['betaald']);
+        $scan = $this->attachments[max(1, (int) ($i['foto'] ?? 1)) - 1] ?? null;
+        $due = ($i['vervaldatum'] ?? '') ?: date('Y-m-d', strtotime($i['datum'].' +14 days'));
+        $this->add('invoices', ['nr' => self::number($i['nummer']), 'pid' => $pid, 'termijn' => $term, 'oms' => ($i['omschrijving'] ?? '') ?: 'Factuur '.self::number($i['nummer']), 'bedrag' => round((float) $i['bedrag'], 2),
+            'datum' => $i['datum'], 'verval' => $due, 'status' => $paid ? 'betaald' : 'verzonden', 'extern' => true]
+            + ($paid && ! empty($i['betaald_op']) ? ['betaald' => $i['betaald_op']] : [])
+            // tFix: de vervaldatum van het papier blijft staan; zonder datum zet de app er de betaaltermijn van de klant op
+            + (empty($i['vervaldatum']) ? [] : ['tFix' => 1])
+            + ($scan ? ['scan' => $scan] : []), false);
+    }
+
+    /** De eerste actieve medewerker met een van deze rollen (op volgorde), anders de gebruiker zelf; zoals whoRole() in app.js. */
+    private function firstWithRole(string ...$roles): ?string
+    {
+        foreach ($roles as $role) {
+            foreach ($this->s->list('emps') as $e) {
+                if (($e['status'] ?? 'actief') !== 'gedeactiveerd' && Roles::is($e['sysrol'] ?? '', $role)) {
+                    return $e['id'];
+                }
+            }
+        }
+
+        return $this->s->user->person_id;
+    }
+
+    /** @return list<string> "Badkamerrenovatie, Stucwerk" als lijst (zelfde vorm als wkList in app.js) */
+    private static function types(string $value): array
+    {
+        return array_values(array_unique(array_filter(array_map('trim', explode(',', $value)), fn ($t) => $t !== '')));
+    }
+
+    /** De naam van een dossier: "Badkamerrenovatie" + "Familie de Boer" wordt "Badkamer de Boer" (wkKort in app.js). */
+    private function projectName(string $types, string $client): string
+    {
+        $short = array_map(function (string $t): string {
+            $l = trim((string) preg_replace('/\s*renovatie$/i', '', $t));
+
+            return $l === '' || strcasecmp($l, 'Complete') === 0 ? 'Renovatie' : $l;
+        }, self::types($types));
+        $label = match (count($short)) {
+            1 => $short[0],
+            2 => $short[0].' en '.mb_strtolower($short[1]),
+            default => 'Renovatie',
+        };
+
+        return trim($label.' '.preg_replace('/^Familie\s+/i', '', $client));
     }
 
     private function createLead(array $a, string $actor): void
@@ -577,65 +965,38 @@ final class Actions
         $pid = 'PD-'.$year.'-'.str_pad((string) $seq['pd'], 4, '0', STR_PAD_LEFT);
         $this->lastProjectId = $pid;
 
-        $numbers = array_map(fn ($c) => (int) preg_replace('/\D/', '', (string) ($c['nr'] ?? '')), $this->s->list('clients'));
         $zakelijk = ($a['soort'] ?? '') === 'Zakelijk';
         // Een bestaande klant (klant_id) krijgt er een aanvraag bij; anders een nieuwe klant.
         $clientId = isset($a['klant_id']) && $this->s->client($a['klant_id']) ? $a['klant_id'] : null;
         // Standaardregel btw (zie btwRegel in app.js): een zakelijke opdrachtgever krijgt 0% (btw verlegd). Of een woning
         // ouder is dan 2 jaar (9% op stuc- en schilderwerk) is hier niet bekend; dat kiest iemand bij de intake.
         $btw = ($clientId ? ($this->s->client($clientId)['soort'] ?? '') === 'Zakelijk' : $zakelijk) ? 0 : 21;
-        if (! $clientId) {
-            $clientId = $this->id('c');
-            $this->add('clients', ['id' => $clientId, 'naam' => $a['naam'], 'soort' => $zakelijk ? 'Zakelijk' : 'Particulier', 'contact' => $a['contactpersoon'] ?? $a['naam'], 'tel' => $a['telefoon'] ?? '', 'mail' => $a['mailadres'] ?? '', 'plaats' => $a['plaats'] ?? '', 'bron' => $a['bron'] ?? '', 'nr' => 'K-'.(max([1000, ...$numbers]) + 1), 'betaal' => $zakelijk ? 30 : 14, 'herinnering' => true, 'token' => bin2hex(random_bytes(4))], false);
-        }
+        $clientId ??= $this->createClient($a);
+        $this->lastClientId = $clientId;
 
-        $sales = null;
-        foreach (['Sales', 'Directie', 'Superadmin'] as $role) {
-            foreach ($this->s->list('emps') as $e) {
-                if (Roles::is($e['sysrol'] ?? '', $role) && ($e['status'] ?? 'actief') !== 'gedeactiveerd') {
-                    $sales ??= $e['id'];
-                }
-            }
-        }
-        // Meer dan één soort werk kan: "Badkamerrenovatie, Stucwerk" (zelfde vorm als wkList/wkKort in app.js)
-        $types = array_values(array_unique(array_filter(array_map('trim', explode(',', (string) ($a['soort_werk'] ?? ''))), fn ($t) => $t !== '')));
+        $sales = $this->firstWithRole('Sales', 'Directie', 'Superadmin');
+        // Meer dan één soort werk kan: "Badkamerrenovatie, Stucwerk"
+        $types = self::types((string) ($a['soort_werk'] ?? ''));
         $type = $types ? implode(', ', $types) : 'Renovatie';
-        $short = preg_replace('/^Familie\s+/i', '', (string) $a['naam']);
-        // Zoals het prototype: "Badkamerrenovatie" + "Familie de Boer" wordt "Badkamer de Boer"
-        $kort = array_map(function (string $t): string {
-            $l = trim((string) preg_replace('/\s*renovatie$/i', '', $t));
-
-            return $l === '' || strcasecmp($l, 'Complete') === 0 ? 'Renovatie' : $l;
-        }, $types);
-        $label = match (true) {
-            count($kort) === 1 => $kort[0],
-            count($kort) === 2 => $kort[0].' en '.mb_strtolower($kort[1]),
-            default => 'Renovatie',
-        };
         $this->add('projects', [
-            'id' => $pid, 'naam' => $label.' '.$short, 'clientId' => $clientId, 'adres' => $a['adres'] ?? '', 'plaats' => $a['plaats'] ?? '', 'type' => $type,
-            'phase' => 0, 'leider' => $sales ?? $this->s->user->person_id, 'progress' => 0, 'planned' => 0, 'kleur' => count($this->s->list('projects')) % 6, 'waarde' => (float) ($a['budget'] ?? 0),
+            'id' => $pid, 'naam' => $this->projectName($type, $this->clientName(['klant_id' => $a['klant_id'] ?? null, 'naam' => $a['naam']])), 'clientId' => $clientId, 'adres' => $a['adres'] ?? '', 'plaats' => $a['plaats'] ?? '', 'type' => $type,
+            'phase' => 0, 'leider' => $sales, 'progress' => 0, 'planned' => 0, 'kleur' => count($this->s->list('projects')) % 6, 'waarde' => (float) ($a['budget'] ?? 0),
             'termijnen' => [['oms' => 'Bij opdracht', 'pct' => 40], ['oms' => 'Bij start uitvoering', 'pct' => 40], ['oms' => 'Bij oplevering', 'pct' => 20]],
             'begroting' => null, 'offerte' => null, 'docs' => [], 'activity' => [['d' => $this->today, 't' => ($a['activiteit'] ?? 'Aanvraag aangemaakt door '.$actor), 'k' => 'blue']], 'bron' => $a['bron'] ?? 'Nova',
             'btwPct' => $btw,
             'intake' => array_filter(['wensen' => $a['tekst'] ?? '', 'budget' => isset($a['budget']) ? StateReader::euro((float) $a['budget']) : '', 'startWens' => $a['gewenste_start'] ?? null], fn ($v) => $v !== null) ?: ['wensen' => ''], 'kosten' => 0,
             'uren' => [], 'regieMat' => [], 'mw' => [], 'contract' => 'aangenomen', 'regieTarief' => 55, 'bouw' => ['gpi' => false, 'kantoor' => false, 'klus' => false, 'contact' => '', 'pakket' => null],
         ], true);
-        $this->add('tasks', ['id' => $this->id('t'), 'titel' => 'Eerste contact opnemen', 'pid' => $pid, 'eig' => $sales ?? $this->s->user->person_id, 'dl' => date('Y-m-d', strtotime($this->today.' +1 day')), 'status' => 'open', 'prio' => 'hoog', 'oms' => 'Aangemaakt bij de aanvraag.', 'checklist' => []]);
+        $this->add('tasks', ['id' => $this->id('t'), 'titel' => 'Eerste contact opnemen', 'pid' => $pid, 'eig' => $sales, 'dl' => date('Y-m-d', strtotime($this->today.' +1 day')), 'status' => 'open', 'prio' => 'hoog', 'oms' => 'Aangemaakt bij de aanvraag.', 'checklist' => []]);
     }
 
     /** Een lead: een relatie in het CRM zonder dossier (zie "Leads (CRM)" in app.js). */
     private function createCrmLead(array $a): void
     {
-        $numbers = array_map(fn ($c) => (int) preg_replace('/\D/', '', (string) ($c['nr'] ?? '')), $this->s->list('clients'));
-        $zakelijk = ($a['soort'] ?? '') === 'Zakelijk';
         $me = $this->s->user->person_id;
-        $id = $this->id('c');
-        $this->add('clients', [
-            'id' => $id, 'naam' => $a['naam'], 'soort' => $zakelijk ? 'Zakelijk' : 'Particulier', 'contact' => $a['contactpersoon'] ?? $a['naam'], 'tel' => $a['telefoon'] ?? '', 'mail' => $a['mailadres'] ?? '', 'plaats' => $a['plaats'] ?? '',
-            'nr' => 'K-'.(max([1000, ...$numbers]) + 1), 'betaal' => $zakelijk ? 30 : 14, 'herinnering' => true, 'token' => bin2hex(random_bytes(4)),
+        $id = $this->createClient($a, [
             'lead' => ['status' => 'nieuw', 'bron' => $a['bron'] ?? 'Nova', 'eig' => $a['eigenaar'] ?? $this->defaultOwner ?? $me, 'interesse' => $a['soort_werk'] ?? 'Nog onbekend', 'waarde' => (float) ($a['budget'] ?? 0), 'note' => (string) ($a['tekst'] ?? ''), 'd' => $this->today, 'door' => $me],
-        ], false);
+        ]);
         if (! empty($a['datum'])) {
             $this->put('leadNext/'.$id, ['type' => 'bellen', 'd' => $a['datum'], 't' => (string) ($a['tijd'] ?? ''), 'note' => '']);
         }

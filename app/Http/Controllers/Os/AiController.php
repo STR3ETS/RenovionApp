@@ -20,6 +20,9 @@ use Illuminate\Http\Request;
  */
 class AiController extends Controller
 {
+    /** Hoeveel foto's of pdf's er in één keer mee kunnen bij Foto inscannen. */
+    private const SCAN_MAX = 6;
+
     public function ask(Request $request, Nova $nova): JsonResponse
     {
         abort_if($request->user()->isExternal(), 403);
@@ -43,12 +46,37 @@ class AiController extends Controller
         }
     }
 
+    /** Foto inscannen: Nova leest een of meer foto's of pdf's en doet met de instructie van de gebruiker een voorstel. */
+    public function scan(Request $request, Nova $nova): JsonResponse
+    {
+        abort_if($request->user()->isExternal(), 403);
+        $data = $request->validate([
+            'instructie' => ['required', 'string', 'max:4000'],
+            'bestanden' => ['required', 'array', 'min:1', 'max:'.self::SCAN_MAX],
+            'bestanden.*.type' => ['required', 'in:image/jpeg,image/png,image/webp,image/gif,application/pdf'],
+            'bestanden.*.data' => ['required', 'string', 'max:14000000'],
+            'project' => ['nullable', 'string', 'max:40'],
+            'werkwijze' => ['nullable', 'in:advies,bevestigen'],
+        ]);
+        @set_time_limit(240);
+
+        return $this->assist(fn () => $nova->ask(
+            $request->user(), $data['instructie'], [], $data['project'] ?? null, $data['werkwijze'] ?? 'bevestigen', 'Foto inscannen',
+            array_map(fn ($f) => ['type' => $f['type'], 'data' => $f['data']], $data['bestanden']),
+        ));
+    }
+
     public function confirm(Request $request, Nova $nova, string $proposal): JsonResponse
     {
         abort_if($request->user()->isExternal(), 403);
+        $files = $request->validate([
+            'bestanden' => ['nullable', 'array', 'max:'.self::SCAN_MAX],
+            'bestanden.*.naam' => ['required', 'string', 'max:200'],
+            'bestanden.*.url' => ['required', 'string', 'regex:#^/os/bestanden/[0-9a-f-]{36}$#'],
+        ])['bestanden'] ?? [];
 
         try {
-            $result = $nova->confirm($request->user(), $proposal);
+            $result = $nova->confirm($request->user(), $proposal, array_map(fn ($f) => ['naam' => $f['naam'], 'url' => $f['url']], $files));
         } catch (ActionException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

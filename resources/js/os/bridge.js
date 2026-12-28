@@ -28,6 +28,10 @@ let SERVER = new Map(); // pad -> JSON zoals de server hem heeft (canoniek, door
 let REV = 0;
 let SKELETON = {};
 let getState = () => ({});
+// Pas waar als de app helemaal is opgestart (attach). Tot dan is er geen staat om op te slaan: knapt het opstarten af, dan zou een
+// lege staat anders als "alles verwijderd" naar de server gaan (gebeurde bij het verversen van een klusdossier, 28 december 2026).
+let attached = false;
+let savePending = false;
 let queue = []; // wijzigingen van collega's die wachten tot de gebruiker klaar is
 let timer = null;
 let inflight = null;
@@ -220,7 +224,7 @@ function absorb(rows, rev) {
 
 /** Zet binnengekomen wijzigingen in S, maar alleen als de gebruiker niet midden in iets zit. */
 export function drain(force = false) {
-    if (!queue.length) return;
+    if (!queue.length || !attached) return;
     if (!force && (inflight || !hooks.idle())) return;
     const S = getState();
     const local = toRows(S);
@@ -349,6 +353,8 @@ export async function boot() {
 
 export function attach(stateGetter) {
     getState = stateGetter;
+    attached = true;
+    if (savePending) schedule();
     setInterval(() => { if (document.visibilityState === 'visible') pull(); }, POLL_MS);
     setInterval(() => drain(), 1200);
     setInterval(() => { if (document.visibilityState === 'visible') lease(); }, 45000);
@@ -361,6 +367,7 @@ export function attach(stateGetter) {
 }
 
 function changesNow() {
+    if (!attached) return [];
     const local = toRows(getState());
     const changes = [];
     for (const [path, json] of local) if (SERVER.get(path) !== json && !IGNORE.has(path)) changes.push([path, json]);
@@ -375,6 +382,7 @@ export function hasUnsaved() {
 
 /** Na elke handeling: kort wachten zodat een reeks wijzigingen in één keer gaat. */
 export function schedule() {
+    if (!attached) { savePending = true; return; }
     clearTimeout(timer);
     timer = setTimeout(() => { timer = null; flush(); }, 300);
 }
@@ -394,6 +402,7 @@ function flushNow() {
 }
 
 export function flush() {
+    if (!attached) { savePending = true; return Promise.resolve(); }
     if (inflight) { again = true; return inflight; }
     inflight = (async () => {
         const S = getState();

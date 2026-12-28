@@ -482,5 +482,18 @@ form[data-zk="1"] .pt-only{display:none}
 .lijst-h h2{display:flex;align-items:center;gap:8px}
 .lijst-h.sec{margin-top:14px;padding-top:22px;border-top:1px solid var(--border)}
 
+/* Foto inscannen (+ Nieuw): foto's kiezen, instructie, en het voorstel van Nova */
+.fs{display:grid;gap:14px}
+.fs .thumbs{margin:0}
+.fs-leeg{display:grid;justify-items:center;gap:4px;width:100%;padding:22px 12px;border:0;background:none;color:var(--text);font:inherit;text-align:center;cursor:pointer;border-radius:10px}
+.fs-leeg svg{width:28px;height:28px;color:var(--orange-h);margin-bottom:4px}
+.fs-leeg small{color:var(--muted);font-size:12.5px;max-width:36ch}
+.fs-vb{display:flex;flex-wrap:wrap;gap:6px;margin-top:-6px}
+.fs .prop .pb>ul{display:grid;gap:8px;font-size:13.5px;line-height:1.45}
+.fs .prop .pb ul ul{color:var(--muted);margin-top:4px;display:grid;gap:2px}
+.fs-tekst{font-size:13.5px;line-height:1.5}
+.fs-tekst p{margin:0 0 6px}
+.fs-orig{width:100%;height:auto;border-radius:10px;border:1px solid var(--border);display:block}
+
 /* Partnerportaal, Facturen: de namen van de vier stappen lopen op de telefoon niet in elkaar */
 @media (max-width:600px){.piv-steps b{font-size:10px;letter-spacing:-.01em}}
