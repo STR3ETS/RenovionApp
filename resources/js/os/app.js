@@ -517,18 +517,25 @@ function vAandacht(){
 
 /* ---------- Projects ---------- */
 function phasePill(p){ const i=p.phase; const cls=i<=3?'vio':i<=5?'blue':i===6?'or':i===7?'warn':'ok'; return `<span class="pill ${cls}"><span class="d"></span>${PHASES[i]}</span>`; }
+/* Projecten die klaar zijn (100%) staan in een eigen lijst onder het lopende werk: Projectdossiers en Projectoverzicht (28 dec 2026).
+   Afgesloten en verloren dossiers horen in het archief en tellen hier niet mee. */
+const pKlaar=p=>!p.lost&&!p.closed&&((p.progress||0)>=100||p.phase>=8);
+function klaarLijsten(items,van,kaart,cls){ const G=L=>`<div class="${cls}">${L.map(kaart).join('')}</div>`;
+  const klaar=items.filter(x=>pKlaar(van(x))), nu=items.filter(x=>!pKlaar(van(x))); if(!klaar.length) return G(nu);
+  const kop=(t,n,s)=>`<div class="sec-h lijst-h${s&&nu.length?' sec':''}"><h2>${t} <span class="pill mut">${n}</span></h2>${s?`<p>${s}</p>`:''}</div>`;
+  return `${nu.length?kop('Lopend',nu.length,'')+G(nu):''}${kop('Klaar',klaar.length,'Voor 100% uitgevoerd. Na afsluiten staat het dossier in het archief.')}${G(klaar)}`; }
 function vProjecten(){
   const f=UI.projFilter||'alle';
   const list=S.projects.filter(p=>f==='alle'||(f==='sales'&&p.phase<=3)||(f==='voorb'&&(p.phase===4||p.phase===5))||(f==='uitv'&&p.phase===6)||(f==='afgerond'&&p.phase>=7));
   const tabs=[['alle','Alle'],['sales','Commercieel'],['voorb','Voorbereiding'],['uitv','Uitvoering'],['afgerond','Oplevering en nazorg']];
   return `<div class="page"><div class="ph"><div><h1>Project<em>dossiers</em></h1><p>Elk project is één dossier, van aanvraag tot nazorg. Is iemand al klant, dan start je met Nieuw project zonder aanvraag; staat de opdracht al vast, dan met Klus aanmelden.</p></div><div class="acts"><button class="btn" data-act="newlead">${ic('plus')}Nieuwe aanvraag</button><button class="btn" data-act="ka-new">${ic('wrench')}Klus aanmelden</button><button class="btn pri" data-act="pn-new">${ic('plus')}Nieuw project</button></div></div>
   <div class="tabs">${tabs.map(([k,l])=>`<button class="tab ${f===k?'on':''}" data-act="projf" data-f="${k}">${l}</button>`).join('')}</div>
-  <div class="grid g3">${list.map(p=>{ if(PD_EIGEN_KAARTEN&&!p.lost&&!p.closed) return projKaart(p); /* eigen kaart van 26 november; sinds ronde 35/39l staan die cijfers op Projectoverzicht */ const fin=projectFin(p); return `<div class="card pcard" data-go="project-${p.id.toLowerCase()}">
+  ${klaarLijsten(list,p=>p,p=>{ if(PD_EIGEN_KAARTEN&&!p.lost&&!p.closed) return projKaart(p); /* eigen kaart van 26 november; sinds ronde 35/39l staan die cijfers op Projectoverzicht */ const fin=projectFin(p); return `<div class="card pcard" data-go="project-${p.id.toLowerCase()}">
     <div class="row between"><span class="id">${p.id}</span>${phasePill(p)}</div>
     <div><h4>${esc(p.naam)}</h4><span class="muted">${esc(client(p.clientId).naam)} · ${esc(p.plaats)}</span></div>
     <div class="row between"><span class="muted">${esc(p.type)}</span><b class="num">${eur0(fin.val)}</b></div>
     ${p.phase>=5?`<div><div class="row between" style="font-size:12px"><span class="muted">Voortgang</span><span class="num">${p.progress}%</span></div><div class="bar" style="margin-top:4px"><i style="width:${p.progress}%"></i></div></div>`:`<div class="row" style="font-size:12px">${avatar(empName(p.leider),'sm')}<span class="muted">${esc(empName(p.leider))}</span></div>`}
-  </div>`;}).join('')}</div></div>`;
+  </div>`;},'grid g3')}</div>`;
 }
 const PD_TABS=[['overzicht','Overzicht'],['intake','Aanvraag & intake'],['begroting','Begroting'],['offerte','Offerte'],['planning','Planning'],['taken','Taken'],['werkbonnen','Werkbonnen'],['inkoop','Inkoop & partners'],['financien','Financiën'],['documenten','Documenten'],['activiteiten','Activiteiten']];
 function vProject(id){
@@ -8158,18 +8165,18 @@ function povChecklist(p,d){ p.cl=p.cl||{}; const wbs=S.werkbonnen.filter(w=>w.pi
 function povBar(v,max,cls){ const w=max?Math.min(100,v/max*100):0; return `<div class="pv-bar ${cls||''}"><i style="width:${w}%"></i></div>`; }
 /* ---- kaartenoverzicht ---- */
 function vProjectoverzicht(){ const f=UI.povF||'lopend'; const L=S.projects.filter(p=>!p.lost&&!p.closed&&(f==='alle'?p.phase>=3:f==='lopend'?p.phase>=4&&p.phase<=7:p.phase>=7));
-  const all=L.map(p=>({p,d:povData(p)})); const cnt=k=>all.filter(x=>x.d.wst===k).length;
+  const all=L.map((p,i)=>({p,d:povData(p),i})); const nk=L.filter(pKlaar).length; const cnt=k=>all.filter(x=>x.d.wst===k).length;
   return `<div class="page"><div class="ph"><div><h1>Project<em>overzicht</em></h1><p>Per project in één oogopslag: planning, uren, kosten en marge, wat er gebeurd is en wat er nog moet gebeuren.</p></div></div>
-  <div class="pv-sum"><div class="card kpi dark"><span class="lbl">Projecten</span><span class="v num">${all.length}</span></div><div class="card kpi"><span class="lbl">Op schema</span><span class="v num up">${cnt('g')}</span></div><div class="card kpi"><span class="lbl">Aandacht</span><span class="v num" style="color:var(--warn)">${cnt('o')}</span></div><div class="card kpi"><span class="lbl">Actie nodig</span><span class="v num dn">${cnt('r')}</span></div><div class="card kpi"><span class="lbl">Verwachte marge</span><span class="v num">${pct(all.reduce((s,x)=>s+x.d.omzet-x.d.verw,0)/Math.max(1,all.reduce((s,x)=>s+x.d.omzet,0))*100,1)}</span></div></div>
+  <div class="pv-sum"><div class="card kpi dark"><span class="lbl">Projecten</span><span class="v num">${all.length}</span>${nk?`<span class="s">${all.length-nk} lopend · ${nk} klaar</span>`:''}</div><div class="card kpi"><span class="lbl">Op schema</span><span class="v num up">${cnt('g')}</span></div><div class="card kpi"><span class="lbl">Aandacht</span><span class="v num" style="color:var(--warn)">${cnt('o')}</span></div><div class="card kpi"><span class="lbl">Actie nodig</span><span class="v num dn">${cnt('r')}</span></div><div class="card kpi"><span class="lbl">Verwachte marge</span><span class="v num">${pct(all.reduce((s,x)=>s+x.d.omzet-x.d.verw,0)/Math.max(1,all.reduce((s,x)=>s+x.d.omzet,0))*100,1)}</span></div></div>
   <div class="seg">${[['lopend','Lopend'],['oplevering','Oplevering & nazorg'],['alle','Alle']].map(([k,l])=>`<button class="${f===k?'on':''}" data-act="pv-f" data-v="${k}">${l}</button>`).join('')}</div>
-  <div class="pv-grid">${all.map(({p,d},i)=>{ const st=povSt(d); const c=client(p.clientId); const lc=povComm(p)[0];
+  ${all.length?klaarLijsten(all,x=>x.p,({p,d,i})=>{ const st=povSt(d); const c=client(p.clientId); const lc=povComm(p)[0];
     return `<div class="card pv-card"><div class="pv-top"><span class="pv-av" style="background:${POV_COL[i%POV_COL.length]}">${esc(p.naam.trim()[0])}</span><div class="pv-nm"><b>${esc(p.naam)}</b><small>${esc(c.naam)} · ${esc(empName(p.leider))} · ${PHASES[p.phase]}</small><span class="pill ${st[0]}">${st[1]}</span></div></div>
       <div class="pv-next"><span>Volgende stap:</span> ${esc(povNext(p))}</div>
       <div class="pv-sec"><span class="pv-lbl">Planning</span><div class="pv-row"><b>${d.prog}% klaar</b><small>gepland ${d.plan}%${p.eind?` · oplevering ${fmtD(p.eind)}`:''}</small></div>${povBar(d.prog,100,d.prog+5<d.plan?'warn':'')}</div>
       <div class="pv-sec"><span class="pv-lbl">Uren</span><div class="pv-row"><b>${NUM.format(d.uW)} / ${d.uB?NUM.format(d.uB):'—'} u</b><small>${d.uB?pct(d.uW/d.uB*100,0)+' gebruikt':'geen begrote uren'}</small></div>${povBar(d.uW,d.uB||1,d.uB&&d.uW/d.uB*100>d.prog+10?'bad':'')}</div>
       <div class="pv-sec pv-money"><div><span class="pv-lbl">Budget</span><b>${eur0(d.budget)}</b></div><div><span class="pv-lbl">Uitgaven</span><b>${eur0(d.uitW)}</b></div><div><span class="pv-lbl">Marge verw.</span><b class="${d.margeV<12?'dn':d.margeV<17?'wn':'up'}">${pct(d.margeV,1)}</b></div></div>
       <div class="pv-last"><span>Laatste contact</span><b>${lc?`${dagen(lc.d,TODAY)===0?'vandaag':dagen(lc.d,TODAY)+' dagen geleden'}, ${esc(lc.k.toLowerCase())}`:'nog geen'}</b></div>
-      <div class="pv-acts"><button class="btn sm" data-act="pv-meekijk" data-pid="${p.id}">${ic('eye')}Meekijken</button><button class="btn sm" data-act="pv-taak" data-pid="${p.id}">${ic('plus')}Taak</button><a class="btn sm pri" href="/pov-${p.id.toLowerCase()}">Projectdossier</a></div></div>`; }).join('')||'<div class="empty">Geen projecten in deze weergave.</div>'}</div></div>`; }
+      <div class="pv-acts"><button class="btn sm" data-act="pv-meekijk" data-pid="${p.id}">${ic('eye')}Meekijken</button><button class="btn sm" data-act="pv-taak" data-pid="${p.id}">${ic('plus')}Taak</button><a class="btn sm pri" href="/pov-${p.id.toLowerCase()}">Projectdossier</a></div></div>`; },'pv-grid'):'<div class="pv-grid"><div class="empty">Geen projecten in deze weergave.</div></div>'}</div>`; }
 /* ---- dossier ---- */
 const POV_TABS=[['overzicht','Overzicht'],['checklist','Checklist'],['uren','Uren'],['kosten','Kosten & balans'],['inkoop','Inkoop'],['meerwerk','Meerwerk'],['communicatie','Communicatie'],['documenten','Documenten']];
 function vPov(id){ const p=proj(id); if(!p) return '<div class="page"><div class="empty">Project niet gevonden.</div></div>'; const d=povData(p), st=povSt(d), c=client(p.clientId); const tab=UI.povT||'overzicht';

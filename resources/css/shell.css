@@ -476,3 +476,8 @@ form[data-zk="1"] .pt-only{display:none}
   html.of-printing #of-print-box .of-sec, html.of-printing #of-print-box .of-cover, html.of-printing #of-print-box .of-img { break-inside: avoid; }
   html.of-printing #of-print-box, html.of-printing #of-print-box * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Projecten: lopend en klaar in twee lijsten onder elkaar (klaarLijsten in app.js) */
+.lijst-h{justify-content:flex-start;margin-bottom:-6px}
+.lijst-h h2{display:flex;align-items:center;gap:8px}
+.lijst-h.sec{margin-top:14px;padding-top:22px;border-top:1px solid var(--border)}
