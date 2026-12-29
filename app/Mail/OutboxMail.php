@@ -4,6 +4,7 @@ namespace App\Mail;
 
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
+use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
@@ -17,7 +18,7 @@ class OutboxMail extends Mailable
     /**
      * @param  array{aanhef: string, kop: string, tekst: list<string>, knop: ?array{label: string, url: string}, groet: list<string>, vorm: string}  $content
      * @param  array{naam: string, adres: string, tel: string, mail: string, kvk: string}  $house
-     * @param  list<array{path: string, name: string, mime: string}>  $files  bijlagen uit de privé-opslag
+     * @param  list<array{path?: string, data?: string, name: string, mime: string}>  $files  bijlagen uit de privé-opslag (path) of net gemaakt (data)
      */
     public function __construct(
         public string $onderwerp,
@@ -48,6 +49,6 @@ class OutboxMail extends Mailable
     /** @return list<Attachment> */
     public function attachments(): array
     {
-        return array_map(fn ($f) => Attachment::fromStorageDisk('local', $f['path'])->as($f['name'])->withMime($f['mime']), $this->files);
+        return array_map(fn ($f) => (isset($f['data']) ? Attachment::fromData(fn () => $f['data'], $f['name']) : Attachment::fromStorageDisk('local', $f['path'])->as($f['name']))->withMime($f['mime']), $this->files);
     }
 }

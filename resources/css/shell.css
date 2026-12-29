@@ -601,3 +601,10 @@ form[data-zk="1"] .pt-only{display:none}
 .fb-naast img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--border)}
 .fb-naast iframe{height:72vh;border:1px solid var(--border);border-radius:8px;background:#fff}
 @media (max-width:900px){.fb-naast{grid-template-columns:minmax(0,1fr)}.fb-naast iframe{height:60vh}}
+/* begrotingscontrole als de offerte al verstuurd is */
+/* aandachtspunten en het blok "Hele offerte nalopen" hadden vaste lichte vlakken: onleesbaar in de donkere weergave */
+.bc-ck>div{background:var(--ok-soft)}.bc-ck>div.no{background:var(--warn-soft)}.bc-ck svg{color:var(--ok)}.bc-ck .no svg{color:var(--warn)}
+.ofs-scan{background:var(--violet-soft);border-color:var(--border)}
+/* telefoon: Nova hangt niet over de knop Goedkeuren */
+@media (max-width:700px){body:has(.bc-bar) .nv-launch{bottom:240px}}
+.bc-weg{margin:12px 0 10px;padding:12px 14px;border-radius:12px;background:var(--orange-soft);font-size:13px;line-height:1.55}

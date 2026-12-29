@@ -8,7 +8,9 @@ use App\Mail\OutboxMail;
 use App\Models\OsFile;
 use App\Models\OsRow;
 use App\Models\User;
+use App\Os\SlipPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -92,6 +94,87 @@ class OsOutboxTest extends TestCase
 
         $this->assertSame('verzonden', $this->row('outbox/kf')['st']);
         Mail::assertSent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('alex@example.nl') && $m->files === [['path' => 'os/bon.jpg', 'name' => 'Bon O26-0127.jpg', 'mime' => 'image/jpeg']]);
+        $this->assertSame(['Bon O26-0127.jpg' => 'foto'], $this->bijlagen('alex@example.nl'));
+    }
+
+    /**
+     * De bijlagen zoals ze echt de deur uit gaan: Mail::fake bouwt de mail niet op, deze mailer wel.
+     *
+     * @return array<string, string> naam => inhoud
+     */
+    private function bijlagen(string $to): array
+    {
+        $mail = Mail::sent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo($to))->last();
+        $mailer = (new MailManager(app()))->mailer('array');
+        $mailer->to($to)->send($mail);
+        $out = [];
+        foreach ($mailer->getSymfonyTransport()->messages()->last()->getOriginalMessage()->getAttachments() as $part) {
+            $out[(string) $part->getFilename()] = $part->getBody();
+        }
+
+        return $out;
+    }
+
+    private function bon(array $extra = []): array
+    {
+        return array_merge(['nr' => 'FB-2026-0001', 'uid' => 'fb1', 'pid' => 'PD-1', 'sid' => '', 'status' => 'verzonden', 'd' => '2026-12-28', 'sent' => '2026-12-28', 'aan' => ['sid' => '', 'naam' => 'Bouwbedrijf Dura', 'mail' => 'rob@example.nl'],
+            'oms' => 'Stucwerk week 52', 'bedrag' => 1250.5, 'regels' => [['oms' => 'Stucwerk', 'aantal' => 25, 'eenheid' => 'uur', 'bedrag' => 1250.5]], 'kv' => [['l' => 'Werknummer', 'v' => 'PD-1']], 'vast' => ['reeds' => 0, 'totaal' => 1250.5, 'tekst' => 'Mail je factuur.']], $extra);
+    }
+
+    private function bonmail(array $extra = []): array
+    {
+        return array_merge(['d' => '2026-12-28', 'aan' => 'rob@example.nl', 'onderwerp' => 'Facturatiebon FB-2026-0001', 'pid' => 'PD-1', 'soort' => 'facturatiebon', 'ref' => 'FB-2026-0001', 'versie' => 1,
+            'mail' => ['vorm' => 'je', 'aanhef' => 'Hoi Bouwbedrijf Dura,', 'kop' => 'Je facturatiebon', 'tekst' => ['In de bijlage vind je facturatiebon FB-2026-0001.'], 'knop' => null, 'groet' => []]], $extra);
+    }
+
+    public function test_een_facturatiebon_gaat_met_de_pdf_naar_het_adres_dat_is_ingevuld(): void
+    {
+        // Rob staat niet bij Onderaannemers: het adres is met de hand ingevuld (28 december 2026: die mail kwam nooit).
+        $this->sync($this->admin, [['fbons/FB-2026-0001', json_encode($this->bon())], ['outbox/kb', json_encode($this->bonmail())]])->assertOk();
+
+        $this->assertSame('verzonden', $this->row('outbox/kb')['st']);
+        $files = $this->bijlagen('rob@example.nl');
+        $this->assertSame(['Facturatiebon FB-2026-0001.pdf'], array_keys($files));
+        $this->assertStringStartsWith('%PDF-', $files['Facturatiebon FB-2026-0001.pdf']);
+        Mail::assertSent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('rob@example.nl') && $m->content['knop'] === null && $m->hasReplyTo('inkoop@renoviongroep.nl'));
+
+        // nog een keer mailen kan: een nieuwe regel, dezelfde bon
+        $this->sync($this->admin, [['outbox/kc', json_encode($this->bonmail())]])->assertOk();
+        $this->assertSame('verzonden', $this->row('outbox/kc')['st']);
+        Mail::assertSentCount(2);
+    }
+
+    public function test_antwoorden_op_een_facturatiebon_gaan_naar_het_inkoopadres_uit_de_huisstijl(): void
+    {
+        $this->sync($this->admin, [['prefs', json_encode(['huis' => ['mail' => 'kantoor@example.nl', 'inkoop' => 'facturen@example.nl']])]]);
+        $this->sync($this->admin, [['fbons/FB-2026-0001', json_encode($this->bon())], ['outbox/kb', json_encode($this->bonmail())],
+            ['outbox/kc', json_encode($this->bonmail(['soort' => 'team', 'aan' => 'ander@example.nl']))]])->assertOk();
+
+        Mail::assertSent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('rob@example.nl') && $m->hasReplyTo('facturen@example.nl'));
+        Mail::assertSent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('ander@example.nl') && $m->hasReplyTo('kantoor@example.nl'));
+    }
+
+    public function test_een_concept_van_een_facturatiebon_gaat_nooit_de_deur_uit(): void
+    {
+        $this->sync($this->admin, [['fbons/FB-2026-0001', json_encode($this->bon(['status' => 'concept']))], ['outbox/kb', json_encode($this->bonmail())], ['outbox/kc', json_encode($this->bonmail(['ref' => 'FB-2026-0009']))]])->assertOk();
+
+        $this->assertSame('mislukt', $this->row('outbox/kb')['st']);
+        $this->assertSame('mislukt', $this->row('outbox/kc')['st']);
+        Mail::assertNothingSent();
+    }
+
+    public function test_de_pdf_van_de_facturatiebon_werkt_ook_met_een_eigen_logo_en_veel_regels(): void
+    {
+        $logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+        $this->sync($this->admin, [['prefs', json_encode(['huis' => ['naam' => 'Renovion Groep BV', 'logo' => $logo, 'accent' => 'oranje', 'slogan' => '']])]]);
+        $regels = array_map(fn ($i) => ['oms' => "Regel {$i} <b>&", 'sub' => 'Eerste → ✓', 'bedrag' => 10], range(1, 60));
+
+        $klein = SlipPdf::render($this->bon());
+        $groot = SlipPdf::render($this->bon(['regels' => $regels, 'versie' => 2, 'corr' => [['was' => ['d' => '2026-12-01']]], 'noot' => "Regel een\nRegel twee"]));
+        $this->assertSame(1, preg_match_all('#/Type /Page\b(?!s)#', $klein));
+        $this->assertGreaterThan(2, preg_match_all('#/Type /Page\b(?!s)#', $groot));
+        // ook een bon waar bijna niets op staat breekt niet
+        $this->assertStringStartsWith('%PDF-', SlipPdf::render(['nr' => 'FB-2026-0002']));
     }
 
     public function test_een_klant_met_eigen_wachtwoord_krijgt_een_gewone_link_naar_het_portaal(): void

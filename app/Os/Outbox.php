@@ -121,7 +121,7 @@ final class Outbox
         }
 
         try {
-            Mail::to($to)->send(new OutboxMail((string) ($entry['onderwerp'] ?? ''), $content, $this->house(), $this->replyTo(), $this->files($entry)));
+            Mail::to($to)->send(new OutboxMail((string) ($entry['onderwerp'] ?? ''), $content, $this->house(), $this->replyTo((string) ($entry['soort'] ?? '')), $this->files($entry)));
         } catch (Throwable $e) {
             report($e);
 
@@ -175,13 +175,18 @@ final class Outbox
 
     /**
      * Bijlagen die al in de app staan (`bijlagen`: [{naam, url}] met een url /os/bestanden/{id}), samen hoogstens 15 MB.
+     * Bij een facturatiebon maakt de server de bon zelf als pdf, van de versie die op de server staat.
      *
-     * @return list<array{path: string, name: string, mime: string}>
+     * @return list<array{path?: string, data?: string, name: string, mime: string}>
      */
     private function files(array $entry): array
     {
         $out = [];
         $total = 0;
+        if (($entry['soort'] ?? '') === 'facturatiebon') {
+            $nr = (string) ($entry['ref'] ?? '');
+            $out[] = ['data' => SlipPdf::forNumber($nr), 'name' => "Facturatiebon {$nr}.pdf", 'mime' => 'application/pdf'];
+        }
         foreach ((array) ($entry['bijlagen'] ?? []) as $b) {
             if (! is_array($b) || ! preg_match('#/os/bestanden/([0-9a-f-]{36})#i', (string) ($b['url'] ?? ''), $m)) {
                 continue;
@@ -300,12 +305,15 @@ final class Outbox
             'tel' => (string) ($h['tel'] ?? '+31 6 395 353 00'),
             'mail' => (string) ($h['mail'] ?? config('services.renovion.reply_to', 'info@renoviongroep.nl')),
             'kvk' => (string) ($h['kvk'] ?? ''),
+            'inkoop' => (string) ($h['inkoop'] ?? 'inkoop@renoviongroep.nl'),
         ];
     }
 
-    private function replyTo(): ?string
+    /** Waar een antwoord heen gaat: het algemene adres, bij een facturatiebon het adres voor inkoopfacturen (daar komt de factuur binnen). */
+    private function replyTo(string $soort): ?string
     {
-        $mail = $this->house()['mail'];
+        $house = $this->house();
+        $mail = $soort === 'facturatiebon' && filter_var($house['inkoop'], FILTER_VALIDATE_EMAIL) ? $house['inkoop'] : $house['mail'];
 
         return filter_var($mail, FILTER_VALIDATE_EMAIL) ? $mail : (config('services.renovion.reply_to') ?: null);
     }
