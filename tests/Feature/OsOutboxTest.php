@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -83,6 +84,71 @@ class OsOutboxTest extends TestCase
         $this->assertSame('info@renoviongroep.nl', $mail->envelope()->replyTo[0]->address);
     }
 
+    public function test_van_elke_offerte_gaat_een_kopie_naar_kantoor_zonder_de_inloglink_van_de_klant(): void
+    {
+        $don = User::factory()->create(['name' => 'don', 'email' => 'don@example.nl', 'role' => UserRole::Admin]);
+        $this->sync($don, [
+            ['extraUsers/k1', json_encode(['id' => 'k1', 'naam' => 'Alex', 'sysrol' => 'Klant', 'mail' => 'alex@example.nl', 'status' => 'uitgenodigd', 'scope' => 'PD-1', 'stil' => true])],
+            ['outbox/kab', json_encode($this->offerte())],
+        ])->assertOk();
+
+        $entry = $this->row('outbox/kab');
+        $this->assertSame(['don@example.nl', 'info@renoviongroep.nl'], [$entry['bevestiging'], $entry['kopie']]);
+        Mail::assertSentCount(3);
+
+        foreach (['don@example.nl' => 'Bevestiging', 'info@renoviongroep.nl' => 'Kopie'] as $to => $soort) {
+            $mail = Mail::sent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo($to))->sole();
+            $this->assertSame("{$soort}: offerte REN-2026-0006 is verstuurd", $mail->onderwerp);
+            $mail->assertSeeInText('per mail verstuurd naar alex@example.nl');
+            $mail->assertSeeInText('In uw persoonlijke omgeving staat offerte REN-2026-0006 voor u klaar.');
+            $this->assertStringEndsWith('/project-pd-1', $mail->content['knop']['url']);
+            $mail->assertDontSeeInHtml('/uitnodiging/');
+            $mail->assertDontSeeInText('/uitnodiging/');
+        }
+        $kopie = Mail::sent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('info@renoviongroep.nl'))->sole();
+        $kopie->assertSeeInText('door Don per mail');
+        $this->assertTrue($kopie->hasReplyTo('don@example.nl'));
+        // de klant ziet niet dat er een kopie is
+        Mail::assertSent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('alex@example.nl') && ! $m->hasTo('info@renoviongroep.nl') && $m->cc === [] && $m->bcc === []);
+    }
+
+    public function test_ook_een_offerte_uit_de_mailbuilder_geeft_een_kopie_maar_andere_mails_niet(): void
+    {
+        $this->sync($this->admin, [['projects/PD-1', json_encode(['id' => 'PD-1', 'naam' => 'Renovatie Alex', 'clientId' => 'c1', 'activity' => [], 'offerte' => ['nr' => 'REN-2026-0006']])]]);
+        $mb = $this->offerte(['soort' => 'mailbuilder', 'tpl' => 'm6']);
+        unset($mb['ref']);
+        $this->sync($this->admin, [
+            ['outbox/k1', json_encode($mb)],
+            ['outbox/k2', json_encode($this->offerte(['soort' => 'factuur', 'ref' => 'F-2026-0001']))],
+            ['outbox/k3', json_encode($this->offerte(['soort' => 'offerte-opvolging']))],
+        ])->assertOk();
+
+        $this->assertSame('info@renoviongroep.nl', $this->row('outbox/k1')['kopie']);
+        $this->assertArrayNotHasKey('kopie', $this->row('outbox/k2'));
+        $this->assertArrayNotHasKey('bevestiging', $this->row('outbox/k3'));
+        $kopie = Mail::sent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('info@renoviongroep.nl'))->sole();
+        $this->assertSame('Kopie: offerte REN-2026-0006 is verstuurd', $kopie->onderwerp);
+    }
+
+    public function test_het_adres_voor_de_kopie_staat_in_de_huisstijl_en_leeg_is_geen_kopie(): void
+    {
+        $stuur = function (string $adres, string $key): array {
+            $this->sync($this->admin, [['prefs', json_encode(['huis' => ['mail' => 'info@renoviongroep.nl', 'offkopie' => $adres]])]]);
+            $this->sync($this->admin, [['outbox/'.$key, json_encode($this->offerte())]])->assertOk();
+
+            return $this->row('outbox/'.$key);
+        };
+
+        $this->assertSame('offertes@example.nl', $stuur('offertes@example.nl', 'k1')['kopie']);
+        $this->assertArrayNotHasKey('kopie', $stuur('', 'k2'));
+        // wie hem zelf verstuurt vanaf dat adres krijgt één mail
+        $zelf = $stuur('Imad@renovion.nl', 'k3');
+        $this->assertSame('imad@renovion.nl', $zelf['bevestiging']);
+        $this->assertArrayNotHasKey('kopie', $zelf);
+        Mail::assertSent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('offertes@example.nl'));
+        Mail::assertNotSent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('info@renoviongroep.nl'));
+    }
+
     public function test_de_ingescande_bon_gaat_als_bijlage_met_de_factuur_mee(): void
     {
         Storage::fake('local');
@@ -137,6 +203,17 @@ class OsOutboxTest extends TestCase
         $this->assertSame(['Facturatiebon FB-2026-0001.pdf'], array_keys($files));
         $this->assertStringStartsWith('%PDF-', $files['Facturatiebon FB-2026-0001.pdf']);
         Mail::assertSent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('rob@example.nl') && $m->content['knop'] === null && $m->hasReplyTo('inkoop@renoviongroep.nl'));
+        // ook onderaan de mail en op de bon zelf staat het inkoopadres, niet info@
+        $mail = Mail::sent(OutboxMail::class, fn (OutboxMail $m) => $m->hasTo('rob@example.nl'))->sole();
+        $mail->assertSeeInHtml('mailto:inkoop@renoviongroep.nl');
+        $mail->assertDontSeeInHtml('info@renoviongroep.nl');
+        $voet = null;
+        View::composer('pdf.facturatiebon', function ($view) use (&$voet) {
+            $voet = $view->getData()['voet'];
+        });
+        SlipPdf::render($this->bon());
+        $this->assertSame('inkoop@renoviongroep.nl', $voet[1][0]);
+        $this->assertNotContains('info@renoviongroep.nl', $voet[1]);
 
         // nog een keer mailen kan: een nieuwe regel, dezelfde bon
         $this->sync($this->admin, [['outbox/kc', json_encode($this->bonmail())]])->assertOk();

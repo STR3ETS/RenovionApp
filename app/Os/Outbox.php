@@ -22,16 +22,14 @@ use Throwable;
  * die een medewerker aanmaakte, in de huisstijl, en zet de uitkomst terug in
  * dezelfde regel: `st` (verzonden, mislukt, geen-adres, geen-mailserver,
  * whatsapp), `op` en `fout`. Bij een offerte of factuur krijgt wie hem
- * verstuurde een bevestiging.
+ * verstuurde een bevestiging, en van elke offerte gaat een kopie naar kantoor
+ * (30 december 2026, adres in de Huisstijl, leeg = geen kopie).
  *
  * Nooit: in de demo-omgeving, voor regels van een klant of partner (die mogen
  * ook outbox-regels maken), of voor regels die er al stonden.
  */
 final class Outbox
 {
-    /** Soorten waarbij de verzender een bevestiging krijgt. */
-    public const CONFIRM = ['offerte', 'factuur'];
-
     private const MONTHS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 
     /** @var array<int, array{user: User, keys: list<string>}> per gebruiker wat er na dit verzoek weg moet */
@@ -120,8 +118,9 @@ final class Outbox
             return $entry + ['st' => 'mislukt', 'op' => $now, 'fout' => 'De mail heeft geen tekst (gemaakt in een oude versie van de app). Ververs de pagina en verstuur hem opnieuw.'];
         }
 
+        $soort = (string) ($entry['soort'] ?? '');
         try {
-            Mail::to($to)->send(new OutboxMail((string) ($entry['onderwerp'] ?? ''), $content, $this->house(), $this->replyTo((string) ($entry['soort'] ?? '')), $this->files($entry)));
+            Mail::to($to)->send(new OutboxMail((string) ($entry['onderwerp'] ?? ''), $content, $this->house($soort), $this->replyTo($soort), $this->files($entry)));
         } catch (Throwable $e) {
             report($e);
 
@@ -130,10 +129,16 @@ final class Outbox
         Log::info('Mail verstuurd', ['aan' => $to, 'onderwerp' => $entry['onderwerp'] ?? '', 'door' => $user->email]);
 
         $entry += ['st' => 'verzonden', 'op' => $now];
-        if (in_array($entry['soort'] ?? '', self::CONFIRM, true)) {
-            $confirmed = $this->confirm($user, $entry, $to);
-            if ($confirmed) {
-                $entry['bevestiging'] = $confirmed;
+        // Een offerte kan ook uit de Mailbuilder komen (sjabloon m6, Offerte beschikbaar).
+        $offer = $soort === 'offerte' || ($entry['tpl'] ?? '') === 'm6';
+        if ($offer || $soort === 'factuur') {
+            $sender = trim((string) $user->email);
+            if ($this->notify($sender, $user, $entry, $to, $offer ? $content['tekst'] : [])) {
+                $entry['bevestiging'] = $sender;
+            }
+            $office = $offer ? $this->house()['offkopie'] : '';
+            if (strcasecmp($office, $sender) !== 0 && $this->notify($office, $user, $entry, $to, $content['tekst'], true)) {
+                $entry['kopie'] = $office;
             }
         }
 
@@ -257,25 +262,32 @@ final class Outbox
         return $account && $account->must_change_password ? Invites::link($account) : $base;
     }
 
-    /** Bevestiging aan wie de offerte of factuur verstuurde. Geeft het adres terug als dat lukte. */
-    private function confirm(User $user, array $entry, string $to): ?string
+    /**
+     * Meld dat een offerte of factuur is verstuurd: aan wie hem verstuurde, en bij een offerte ook aan kantoor.
+     * Geen gewone cc: in de knop van de klant kan zijn persoonlijke inloglink zitten. Wie die opent is ingelogd als
+     * de klant, en na het kiezen van een wachtwoord werkt hij voor de klant niet meer. Hier gaat de knop naar het dossier.
+     *
+     * @param  list<string>  $sent  de tekst die de klant kreeg, komt eronder
+     */
+    private function notify(string $mail, User $user, array $entry, string $to, array $sent, bool $office = false): bool
     {
-        $mail = trim((string) $user->email);
         if (! filter_var($mail, FILTER_VALIDATE_EMAIL) || strcasecmp($mail, $to) === 0) {
-            return null;
+            return false;
         }
 
-        $soort = $entry['soort'] === 'factuur' ? 'Factuur' : 'Offerte';
-        $ref = trim((string) ($entry['ref'] ?? ''));
+        $soort = ($entry['soort'] ?? '') === 'factuur' ? 'Factuur' : 'Offerte';
         $project = ($entry['pid'] ?? '') ? json_decode((string) OsRow::query()->where('path', 'projects/'.$entry['pid'])->value('value'), true) : null;
+        $ref = trim((string) ($entry['ref'] ?? ($soort === 'Offerte' ? ($project['offerte']['nr'] ?? '') : '')));
+        $naam = Str::ucfirst(trim((string) $user->name) ?: 'collega');
         $tijd = now()->timezone('Europe/Amsterdam');
         $content = [
-            'aanhef' => 'Hoi '.strtok(trim((string) $user->name) ?: 'collega', ' ').',',
+            'aanhef' => $office ? '' : 'Hoi '.strtok($naam, ' ').',',
             'kop' => trim($soort.' '.$ref).' is verstuurd',
             'tekst' => array_values(array_filter([
-                trim(($soort === 'Offerte' ? 'De offerte' : 'De factuur').' '.$ref).' is op '.$tijd->day.' '.self::MONTHS[$tijd->month - 1].' om '.$tijd->format('H:i').' per mail verstuurd naar '.$to.'.',
+                trim(($soort === 'Offerte' ? 'De offerte' : 'De factuur').' '.$ref).' is op '.$tijd->day.' '.self::MONTHS[$tijd->month - 1].' om '.$tijd->format('H:i').($office ? ' door '.$naam : '').' per mail verstuurd naar '.$to.'.',
                 is_array($project) ? 'Project: '.($project['naam'] ?? '').' ('.($project['id'] ?? '').').' : null,
                 'Onderwerp van de mail: "'.($entry['onderwerp'] ?? '').'".',
+                ...($sent ? ['Dit stond in de mail:', ...$sent] : []),
             ])),
             'knop' => is_array($project) ? ['label' => 'Dossier openen', 'url' => rtrim((string) config('app.url'), '/').'/project-'.strtolower((string) $project['id'])] : null,
             'groet' => [],
@@ -283,37 +295,41 @@ final class Outbox
         ];
 
         try {
-            Mail::to($mail)->send(new OutboxMail('Bevestiging: '.lcfirst(trim($soort.' '.$ref)).' is verstuurd', $content, $this->house(), null));
+            Mail::to($mail)->send(new OutboxMail(($office ? 'Kopie: ' : 'Bevestiging: ').lcfirst(trim($soort.' '.$ref)).' is verstuurd', $content, $this->house(), $office ? $user->email : null));
 
-            return $mail;
+            return true;
         } catch (Throwable $e) {
             report($e);
 
-            return null;
+            return false;
         }
     }
 
-    /** Bedrijfsgegevens uit de Huisstijl (Documenten → Huisstijl), voor de voet. */
-    private function house(): array
+    /**
+     * Bedrijfsgegevens uit de Huisstijl (Documenten → Huisstijl), voor de voet. Bij een facturatiebon is het
+     * mailadres dat voor inkoopfacturen: daar hoort de factuur binnen te komen.
+     */
+    private function house(string $soort = ''): array
     {
         $prefs = json_decode((string) OsRow::query()->where('path', 'prefs')->value('value'), true);
         $h = is_array($prefs['huis'] ?? null) ? $prefs['huis'] : [];
+        $mail = (string) ($h['mail'] ?? config('services.renovion.reply_to', 'info@renoviongroep.nl'));
+        $inkoop = trim((string) ($h['inkoop'] ?? 'inkoop@renoviongroep.nl'));
 
         return [
             'naam' => (string) ($h['naam'] ?? 'Renovion Groep BV'),
             'adres' => trim(implode(', ', array_filter([(string) ($h['adres'] ?? ''), trim(($h['pc'] ?? '').' '.($h['plaats'] ?? ''))]))),
             'tel' => (string) ($h['tel'] ?? '+31 6 395 353 00'),
-            'mail' => (string) ($h['mail'] ?? config('services.renovion.reply_to', 'info@renoviongroep.nl')),
+            'mail' => $soort === 'facturatiebon' && filter_var($inkoop, FILTER_VALIDATE_EMAIL) ? $inkoop : $mail,
             'kvk' => (string) ($h['kvk'] ?? ''),
-            'inkoop' => (string) ($h['inkoop'] ?? 'inkoop@renoviongroep.nl'),
+            'offkopie' => trim((string) ($h['offkopie'] ?? 'info@renoviongroep.nl')),
         ];
     }
 
     /** Waar een antwoord heen gaat: het algemene adres, bij een facturatiebon het adres voor inkoopfacturen (daar komt de factuur binnen). */
     private function replyTo(string $soort): ?string
     {
-        $house = $this->house();
-        $mail = $soort === 'facturatiebon' && filter_var($house['inkoop'], FILTER_VALIDATE_EMAIL) ? $house['inkoop'] : $house['mail'];
+        $mail = $this->house($soort)['mail'];
 
         return filter_var($mail, FILTER_VALIDATE_EMAIL) ? $mail : (config('services.renovion.reply_to') ?: null);
     }

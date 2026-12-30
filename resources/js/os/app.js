@@ -2702,7 +2702,7 @@ document.addEventListener('click',e=>{ const el=e.target.closest&&e.target.close
   if(a==='hs-tpl-save'){ if(!TPLS[k]) return; const f=document.querySelector('#layer [data-form="hstpl"]'); const txt=f.txt.value.replace(/\r/g,'').trim(); if(!txt) return toast('De tekst is leeg. Kies “Standaardtekst terugzetten” om de standaard terug te halen.','warn');
     S.prefs.tpl=S.prefs.tpl||{}; if(txt===TPLS[k].txt.trim()) delete S.prefs.tpl[k]; else S.prefs.tpl[k]=txt; closeModal(); commit(`Sjabloon ${TPLS[k].naam} opgeslagen`); return; }
   if(a==='hs-tpl-std'){ if(S.prefs.tpl) delete S.prefs.tpl[k]; closeModal(); commit('De standaardtekst staat er weer'); return; }
-  if(a==='hs-save'){ const f=document.querySelector('[data-form="huis"]'); const v=hsLees(); for(const m of ['mail','inkoop']) if(v[m]&&!/^\S+@\S+\.\S+$/.test(v[m])) return fieldErr(f,m,'Dit e-mailadres klopt niet.'); S.prefs.huis=v; UI.huisConcept=null; commit('Huisstijl opgeslagen: alle documenten gebruiken hem vanaf nu'); return; }
+  if(a==='hs-save'){ const f=document.querySelector('[data-form="huis"]'); const v=hsLees(); for(const m of ['mail','inkoop','offkopie']) if(v[m]&&!/^\S+@\S+\.\S+$/.test(v[m])) return fieldErr(f,m,'Dit e-mailadres klopt niet.'); S.prefs.huis=v; UI.huisConcept=null; commit('Huisstijl opgeslagen: alle documenten gebruiken hem vanaf nu'); return; }
   if(a==='hs-std') return mConfirm('Terug naar standaard','De bedrijfsgegevens, de kleuren en het logo gaan terug naar de standaard van Renovion Groep.','Terugzetten',()=>{ delete S.prefs.huis; UI.huisConcept=null; commit('De standaard huisstijl staat er weer'); });
   if(a==='hs-logo-weg'){ UI.huisConcept={...hsLees(),logo:''}; render(); return; }
 },true);
@@ -10203,7 +10203,7 @@ function obEnrich(){ if(IS_EXTERNAL||MK) return; for(const m of S.outbox||[]){ i
 
 /* De outbox in beeld: per mail de uitkomst. */
 function obSt(m){ const t=m.op?` ${fmtD(String(m.op).slice(0,10))} ${String(m.op).slice(11,16)}`:'';
-  switch(m.st){ case 'verzonden': return ['ok','Verstuurd'+t,m.bevestiging?`Bevestiging naar ${m.bevestiging}`:'']; case 'mislukt': return ['bad','Mislukt',m.fout||'']; case 'geen-adres': return ['warn','Geen e-mailadres',m.fout||'']; case 'geen-mailserver': return ['warn','Geen mailserver',m.fout||'']; case 'whatsapp': return ['mut','WhatsApp','Via de bedrijfstelefoon']; }
+  switch(m.st){ case 'verzonden': return ['ok','Verstuurd'+t,[m.bevestiging&&`Bevestiging naar ${m.bevestiging}`,m.kopie&&`Kopie naar ${m.kopie}`].filter(Boolean).join(' · ')]; case 'mislukt': return ['bad','Mislukt',m.fout||'']; case 'geen-adres': return ['warn','Geen e-mailadres',m.fout||'']; case 'geen-mailserver': return ['warn','Geen mailserver',m.fout||'']; case 'whatsapp': return ['mut','WhatsApp','Via de bedrijfstelefoon']; }
   if(IN_DEMO) return ['mut','Niet verstuurd (demo)','In de demo-omgeving gaat er nooit een mail de deur uit.'];
   if(!m.mail&&!m.tekst||String(m.d||'')<OB_SINDS) return ['mut','Niet verstuurd','Van vóór 19 december 2026: toen gingen mails nog niet echt de deur uit.'];
   return ['blue','Wordt verstuurd','']; }
@@ -10426,7 +10426,7 @@ const FB_AV=/^op (al )?onze overeenkomsten zijn onze algemene voorwaarden van to
 /* de server maakt van dezelfde gegevens de pdf voor de mail: App\Os\SlipPdf en pdf/facturatiebon.blade.php, pas ze samen aan */
 function docFbon(b){ const o=hsO(), a=b.aan||fbLeeg(), c=fbCijfers(b), vorige=(b.corr||[]).slice(-1)[0], R=b.regels||[], kv=(b.kv||[]).filter(k=>k.v);
   const rij=(l,v,k)=>`<div${k?' class="nu"':''}><dt>${l}</dt><dd>${eur(v)}</dd></div>`;
-  return HS.doc(o,{dicht:kv.length+R.length>4,aan:{naam:a.naam,mist:'Nog invullen voor wie',regels:[a.tav&&'T.a.v. '+a.tav,a.adres,a.pc],mail:a.mail},titel:'Facturatiebon',label:b.status==='verzonden'?'':'Concept',
+  return HS.doc({...o,mail:fbInkoop()},{dicht:kv.length+R.length>4,aan:{naam:a.naam,mist:'Nog invullen voor wie',regels:[a.tav&&'T.a.v. '+a.tav,a.adres,a.pc],mail:a.mail},titel:'Facturatiebon',label:b.status==='verzonden'?'':'Concept',
     meta:[['Facturatiebonnummer',esc(b.nr)],['Datum',esc(hsD(b.d))],['Betreft',esc(b.oms)]],kv:kv.map(k=>[esc(k.l),esc(k.v)]),
     body:`<div class="hs-tx hs-fbt">${String(b.tekst||(b.vast||{}).tekst||fbTekst(a)).split('\n').map(x=>x.trim()).filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join('')}</div>`
       +HS.tabel({regels:R.map(r=>({t:r.oms,sub:r.sub,n:r.aantal?[fbAantal(r.aantal),r.eenheid].filter(Boolean).join(' '):'',p:r.aantal?eur(r.bedrag/r.aantal):'',bedrag:eur(r.bedrag)})),totaal:['Totaal excl. btw',eur(c.nu)]})
