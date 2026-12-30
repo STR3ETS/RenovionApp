@@ -39,7 +39,7 @@
     <button class="btn ghost" type="submit" form="logoutform">Uitloggen</button>
   </form>
   <form id="logoutform" method="POST" action="{{ route('logout') }}" hidden>@csrf</form>
-  <p class="login-foot">Renovion Groep BV, Mercatorweg 28, 6827 DC Arnhem</p>
+  <p class="login-foot">Renovion Groep BV, Rak 145, 1551 NA Westzaan</p>
 </main>
 </body>
 </html>

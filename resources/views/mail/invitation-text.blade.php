@@ -18,4 +18,4 @@ Je bent uitgenodigd voor het partnerportaal van Renovion Groep BV. Na het inlogg
 
 {!! $u ? 'Heeft u vragen? Bel +31 6 395 353 00 of mail info@renoviongroep.nl.' : 'Vragen? Bel +31 6 395 353 00 of mail info@renoviongroep.nl.' !!}
 
-Renovion Groep BV, Mercatorweg 28, 6827 DC Arnhem. KVK 95384782.
+Renovion Groep BV, Rak 145, 1551 NA Westzaan. KVK 61682543.

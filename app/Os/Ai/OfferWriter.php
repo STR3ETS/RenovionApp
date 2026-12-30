@@ -54,7 +54,7 @@ final class OfferWriter
             $message = (new Client(apiKey: (string) config('services.anthropic.key')))->messages->create(
                 model: Claude::model(),
                 maxTokens: 4000,
-                system: 'Je schrijft offerteteksten voor Renovion Groep, een renovatiebedrijf in Arnhem. Schrijf in het Nederlands, in de u-vorm, warm maar zakelijk, concreet en zonder grote woorden. Gebruik alleen feiten uit de projectgegevens en de huidige tekst; verzin geen prijzen, datums, garantietermijnen of merken. Geen middelpunt (·) en geen lange gedachtestreepjes.',
+                system: 'Je schrijft offerteteksten voor Renovion Groep, een renovatiebedrijf in Westzaan. Schrijf in het Nederlands, in de u-vorm, warm maar zakelijk, concreet en zonder grote woorden. Gebruik alleen feiten uit de projectgegevens en de huidige tekst; verzin geen prijzen, datums, garantietermijnen of merken. Geen middelpunt (·) en geen lange gedachtestreepjes.',
                 outputConfig: ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]],
                 messages: [['role' => 'user', 'content' => "Blok: {$blockName}\nProjectgegevens: {$context}\n\nHuidige tekst:\n".($current !== '' ? $current : '(leeg)')."\n\nOpdracht: {$task}"]],
             );

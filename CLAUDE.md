@@ -1,6 +1,6 @@
 # Renovion Groep
 
-Bedrijfssysteem voor **Renovion Groep** (renovatiebedrijf, Arnhem: stucwerk, schilderwerk, tegelwerk, badkamers, complete renovaties). Gebruikers: Imad en Raphael (directie), het team, en via een portaal klanten en onderaannemers.
+Bedrijfssysteem voor **Renovion Groep** (renovatiebedrijf, Westzaan: stucwerk, schilderwerk, tegelwerk, badkamers, complete renovaties). Gebruikers: Imad en Raphael (directie), het team, en via een portaal klanten en onderaannemers.
 
 ## De app is het prototype
 
@@ -149,7 +149,7 @@ Claude via de officiële PHP-SDK (`anthropic-ai/sdk`), sleutel `ANTHROPIC_API_KE
 - Mobile-first: uitvoerders, klanten en partners werken op de telefoon.
 - AI-uitvoer blijft altijd een voorstel dat een mens bevestigt (zie Nova en de agents).
 - Controleer wijzigingen in een echte browser (headless Chrome via puppeteer-core): inloggen, het scherm openen, op console-fouten letten, en op telefoonbreedte (390) en desktop kijken. Lokaal stelt de app `window.__os` beschikbaar (`S`, `UI`, `render`, `save`) voor zulke tests; op productie niet.
-- Bedrijfsgegevens: Mercatorweg 28, 6827 DC Arnhem, info@renoviongroep.nl, +31 6 395 353 00, KVK 95384782.
+- Bedrijfsgegevens: Rak 145, 1551 NA Westzaan, info@renoviongroep.nl, +31 6 395 353 00, KVK 61682543.
 
 ## Stack en omgeving
 

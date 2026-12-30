@@ -28,7 +28,7 @@ final class Assist
 
     public const OFFER_MODES = ['persoonlijker', 'zakelijker', 'korter', 'warmer', 'overtuigender', 'je', 'u', 'vrij'];
 
-    private const STYLE = 'Je werkt voor Renovion Groep BV, een renovatiebedrijf in Arnhem (stucwerk, schilderwerk, tegelwerk, badkamers, complete renovaties). Schrijf in het Nederlands. Verzin geen prijzen, datums, garantietermijnen, merken of andere feiten die niet in de gegevens staan. Geen middelpunt (·) en geen lange gedachtestreepjes.';
+    private const STYLE = 'Je werkt voor Renovion Groep BV, een renovatiebedrijf in Westzaan (stucwerk, schilderwerk, tegelwerk, badkamers, complete renovaties). Schrijf in het Nederlands. Verzin geen prijzen, datums, garantietermijnen, merken of andere feiten die niet in de gegevens staan. Geen middelpunt (·) en geen lange gedachtestreepjes.';
 
     /** @return array{velden: array<string, string>, twijfel: string} */
     public function intake(User $user, string $projectId, string $bron, string $text): array

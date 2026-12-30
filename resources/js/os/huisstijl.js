@@ -6,15 +6,15 @@ import '../../css/huisstijl.css';
 
 export const STD = {
   naam: 'Renovion Groep BV', slogan: 'Uw bouwproject, onze zorg.',
-  adres: 'Mercatorweg 28', pc: '6827 DC Arnhem', tel: '+31 6 395 353 00', mail: 'info@renoviongroep.nl', inkoop: 'inkoop@renoviongroep.nl', offkopie: 'info@renoviongroep.nl', web: '',
-  kvk: '95384782', btw: '', iban: '', accent: '#F26A1B', donker: '#0D1A2E', logo: '',
+  adres: 'Rak 145', pc: '1551 NA Westzaan', tel: '+31 6 395 353 00', mail: 'info@renoviongroep.nl', inkoop: 'inkoop@renoviongroep.nl', offkopie: 'info@renoviongroep.nl', web: '',
+  kvk: '61682543', btw: '', iban: '', accent: '#F26A1B', donker: '#0D1A2E', logo: '',
 };
 /* velden van het formulier Huisstijl: sleutel, label, voorbeeld */
 export const VELDEN = [
   ['naam', 'Bedrijfsnaam', 'Renovion Groep BV'], ['slogan', 'Slogan onder het logo', 'Uw bouwproject, onze zorg.'],
-  ['adres', 'Adres', 'Mercatorweg 28'], ['pc', 'Postcode en plaats', '6827 DC Arnhem'],
+  ['adres', 'Adres', 'Rak 145'], ['pc', 'Postcode en plaats', '1551 NA Westzaan'],
   ['tel', 'Telefoon', '+31 6 395 353 00'], ['mail', 'E-mail', 'info@renoviongroep.nl'], ['inkoop', 'E-mail voor facturen van onderaannemers', 'inkoop@renoviongroep.nl'], ['offkopie', 'Kopie van elke verstuurde offerte naar (leeg = geen kopie)', 'info@renoviongroep.nl'], ['web', 'Website', 'www.renovion.nl'],
-  ['kvk', 'KvK-nummer', '95384782'], ['btw', 'Btw-nummer', 'NL000000000B01'], ['iban', 'IBAN', 'NL00 BANK 0000 0000 00'],
+  ['kvk', 'KvK-nummer', '61682543'], ['btw', 'Btw-nummer', 'NL000000000B01'], ['iban', 'IBAN', 'NL00 BANK 0000 0000 00'],
 ];
 const KLEUR = /^#[0-9a-f]{6}$/i;
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

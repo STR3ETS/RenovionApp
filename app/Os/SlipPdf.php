@@ -21,8 +21,8 @@ final class SlipPdf
     /** De bedrijfsgegevens als er niets is ingevuld (gelijk aan STD in huisstijl.js). */
     private const HOUSE = [
         'naam' => 'Renovion Groep BV', 'slogan' => 'Uw bouwproject, onze zorg.',
-        'adres' => 'Mercatorweg 28', 'pc' => '6827 DC Arnhem', 'tel' => '+31 6 395 353 00', 'mail' => 'info@renoviongroep.nl', 'inkoop' => 'inkoop@renoviongroep.nl', 'web' => '',
-        'kvk' => '95384782', 'btw' => '', 'iban' => '', 'accent' => '#F26A1B', 'donker' => '#0D1A2E', 'logo' => '',
+        'adres' => 'Rak 145', 'pc' => '1551 NA Westzaan', 'tel' => '+31 6 395 353 00', 'mail' => 'info@renoviongroep.nl', 'inkoop' => 'inkoop@renoviongroep.nl', 'web' => '',
+        'kvk' => '61682543', 'btw' => '', 'iban' => '', 'accent' => '#F26A1B', 'donker' => '#0D1A2E', 'logo' => '',
     ];
 
     private const MONTHS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];

@@ -180,7 +180,7 @@ TXT;
         $rol = Roles::label($s->user);
 
         return <<<TXT
-Je bent Nova, de assistent in het bedrijfssysteem van Renovion Groep (renovatiebedrijf in Arnhem: stucwerk, schilderwerk, tegelwerk, badkamers, keukens, aanbouw en complete renovaties).
+Je bent Nova, de assistent in het bedrijfssysteem van Renovion Groep (renovatiebedrijf in Westzaan: stucwerk, schilderwerk, tegelwerk, badkamers, keukens, aanbouw en complete renovaties).
 
 Je praat met {$s->myName()} (rol: {$rol}, medewerker-id: {$s->user->person_id}). Vandaag is het {$weekday} {$today}. De gebruiker kijkt nu naar het scherm "{$route}".
 {$this->projectLine($project)}

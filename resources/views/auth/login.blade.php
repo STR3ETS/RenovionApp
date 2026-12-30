@@ -39,7 +39,7 @@
     <label class="row login-remember"><input type="checkbox" name="remember" value="1"> Ingelogd blijven op dit apparaat</label>
     <button class="btn pri lg" type="submit">Inloggen</button>
   </form>
-  <p class="login-foot">Renovion Groep BV, Mercatorweg 28, 6827 DC Arnhem</p>
+  <p class="login-foot">Renovion Groep BV, Rak 145, 1551 NA Westzaan</p>
 </main>
 </body>
 </html>

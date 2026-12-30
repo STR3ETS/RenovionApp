@@ -23,6 +23,17 @@ class OsStateTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_overal_staat_het_adres_en_kvk_nummer_van_nu(): void
+    {
+        // 30 december 2026: de inlogpagina en de uitnodigingsmail noemden nog het oude adres in Arnhem.
+        $this->get('/inloggen')->assertOk()->assertSee('Rak 145, 1551 NA Westzaan');
+        $user = User::factory()->create(['role' => UserRole::Admin]);
+        $mail = new AccountInvitation($user, 'https://example.nl/uitnodiging');
+        $mail->assertSeeInHtml('Rak 145, 1551 NA Westzaan. KVK 61682543');
+        $mail->assertSeeInText('Rak 145, 1551 NA Westzaan. KVK 61682543');
+        $this->assertStringContainsString("adres: 'Rak 145', pc: '1551 NA Westzaan'", (string) file_get_contents(resource_path('js/os/huisstijl.js')));
+    }
+
     /** Een tabblad met de app van nu; zonder dit nummer is het een tabblad dat nog met een oude app openstaat. */
     protected function setUp(): void
     {

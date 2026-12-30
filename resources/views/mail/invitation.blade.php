@@ -50,7 +50,7 @@
     </td></tr>
     <tr><td style="padding:18px 28px 24px;border-top:1px solid #E3E8EF">
       <p style="margin:0 0 6px;font-size:13px;line-height:1.6;color:#4A5873">{{ $u ? 'Heeft u vragen? Bel' : 'Vragen? Bel' }} <a href="tel:+31639535300" style="color:#C2500C">+31 6 395 353 00</a> of mail <a href="mailto:info@renoviongroep.nl" style="color:#C2500C">info@renoviongroep.nl</a>.</p>
-      <p style="margin:0;font-size:12px;line-height:1.6;color:#6B7890">Renovion Groep BV, Mercatorweg 28, 6827 DC Arnhem. KVK 95384782.</p>
+      <p style="margin:0;font-size:12px;line-height:1.6;color:#6B7890">Renovion Groep BV, Rak 145, 1551 NA Westzaan. KVK 61682543.</p>
     </td></tr>
   </table>
 </td></tr>

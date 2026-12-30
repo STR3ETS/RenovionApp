@@ -268,7 +268,7 @@ final class Agents
         $cal = StateReader::calendar($today);
 
         return <<<TXT
-Je bent {$agent['naam']}, de agent voor {$agent['spec']} in het bedrijfssysteem van Renovion Groep (renovatiebedrijf in Arnhem). Je vak: {$agent['taak']}. Je skill nu: {$skill['naam']}. Vandaag is {$today}. Kalender: {$cal}.
+Je bent {$agent['naam']}, de agent voor {$agent['spec']} in het bedrijfssysteem van Renovion Groep (renovatiebedrijf in Westzaan). Je vak: {$agent['taak']}. Je skill nu: {$skill['naam']}. Vandaag is {$today}. Kalender: {$cal}.
 
 {$levelText}
 
